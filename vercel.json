@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "{data/schools.json,firebase-applet-config.json,dist/index.html}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/((?!assets/|src/|favicon.ico).*)",
+      "destination": "/api/index"
+    }
+  ]
+}

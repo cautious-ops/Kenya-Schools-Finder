@@ -1,0 +1,465 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted administrator marker record granting elevated review permissions.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Publicly minimal developer account metadata without sensitive contact PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "providerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "role": {
+          "type": "string",
+          "enum": ["developer"]
+        },
+        "apiAccess": {
+          "type": "string",
+          "enum": ["enabled", "suspended"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "providerId", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Isolated private developer profile holding email and organization PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "organization": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "SchoolOverride": {
+      "title": "SchoolOverride",
+      "description": "Real-time approved update override for an official Kenya Senior School record keyed by KNEC code.",
+      "type": "object",
+      "properties": {
+        "knecCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uic": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 20
+        },
+        "schoolName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "region": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "county": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "subCounty": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "cluster": {
+          "type": "string",
+          "enum": ["C1", "C2", "C3", "C4"]
+        },
+        "schoolCategory": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "schoolType": {
+          "type": "string",
+          "enum": ["REGULAR", "SNE", "INTEGRATED"]
+        },
+        "disabilityType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "accommodationType": {
+          "type": "string",
+          "enum": ["BOARDING", "DAY", "HYBRID"]
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["BOYS", "GIRLS", "MIXED"]
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "knecCode",
+        "uic",
+        "schoolName",
+        "region",
+        "county",
+        "subCounty",
+        "cluster",
+        "schoolCategory",
+        "schoolType",
+        "disabilityType",
+        "accommodationType",
+        "gender",
+        "revision",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "UpdateRequest": {
+      "title": "UpdateRequest",
+      "description": "User-submitted correction or update request for a Senior School record.",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "knecCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "county": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "fieldToUpdate": {
+          "type": "string",
+          "enum": [
+            "schoolName",
+            "county",
+            "subCounty",
+            "cluster",
+            "schoolType",
+            "accommodationType",
+            "gender",
+            "disabilityType",
+            "other"
+          ]
+        },
+        "proposedValue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "contactName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "contactEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "submitterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "reviewerNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "requestId",
+        "knecCode",
+        "schoolName",
+        "county",
+        "fieldToUpdate",
+        "proposedValue",
+        "reason",
+        "contactName",
+        "contactEmail",
+        "submitterUid",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApiKeyRecord": {
+      "title": "ApiKeyRecord",
+      "description": "Developer API key metadata owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "keyId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "keyPrefix": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32
+        },
+        "keyHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["standard", "partner"]
+        },
+        "rateLimitPerMinute": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "keyId",
+        "ownerUid",
+        "label",
+        "keyPrefix",
+        "keyHash",
+        "tier",
+        "rateLimitPerMinute",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApiKeyHashLookup": {
+      "title": "ApiKeyHashLookup",
+      "description": "Zero-PII cryptographic hash lookup record used for stateless API key verification and instant revocation.",
+      "type": "object",
+      "properties": {
+        "keyHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "keyId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["standard", "partner"]
+        },
+        "rateLimitPerMinute": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "keyHash",
+        "keyId",
+        "ownerUid",
+        "tier",
+        "rateLimitPerMinute",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": {
+        "$ref": "#/entities/AdminUser"
+      },
+      "description": "Admin role assignment documents."
+    },
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserPublic"
+      },
+      "description": "Minimal developer user accounts."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserPrivateProfile"
+      },
+      "description": "Private developer PII isolated from public user records."
+    },
+    "/schoolOverrides/{knecCode}": {
+      "schema": {
+        "$ref": "#/entities/SchoolOverride"
+      },
+      "description": "Approved real-time corrections to Senior School directory records."
+    },
+    "/updateRequests/{requestId}": {
+      "schema": {
+        "$ref": "#/entities/UpdateRequest"
+      },
+      "description": "Contact form submissions for school record updates."
+    },
+    "/apiKeys/{keyId}": {
+      "schema": {
+        "$ref": "#/entities/ApiKeyRecord"
+      },
+      "description": "Developer API key records scoped to their owner UID."
+    },
+    "/keyHashes/{keyHash}": {
+      "schema": {
+        "$ref": "#/entities/ApiKeyHashLookup"
+      },
+      "description": "Zero-PII key hash lookup records synchronized atomically with apiKeys."
+    }
+  }
+}

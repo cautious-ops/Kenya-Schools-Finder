@@ -1,0 +1,936 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import express from 'express';
+import type { Request, Response, NextFunction } from 'express';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+import type { CountyStat, DirectoryMeta, SchoolRecord } from '../src/types.ts';
+import { slugify } from '../src/utils/slugs.ts';
+import {
+  buildAllSchoolsSitemapXml,
+  buildCompleteSitemapXml,
+  buildCoreSitemapXml,
+  buildCountiesSitemapXml,
+  buildRobotsTxt,
+  buildSchoolsSitemapShardXml,
+  buildSitemapIndexXml,
+  getOrigin,
+} from './seo.ts';
+import {
+  detectDeviceFromUa,
+  getAnalyticsSummary,
+  recordApiEvent,
+  recordPageView,
+  recordSchoolView,
+  recordSearchEvent,
+} from './analytics.ts';
+
+interface FirebaseConfigFile {
+  projectId: string;
+  apiKey: string;
+  firestoreDatabaseId: string;
+}
+
+interface FirestoreStringValue {
+  stringValue?: string;
+  integerValue?: string;
+  timestampValue?: string;
+}
+
+interface FirestoreDocument {
+  name?: string;
+  fields?: Record<string, FirestoreStringValue>;
+  updateTime?: string;
+}
+
+interface CachedKeyRecord {
+  status: 'active' | 'revoked';
+  ownerUid: string;
+  tier: string;
+  rateLimitPerMinute: number;
+  fetchedAt: number;
+}
+
+interface RateBucket {
+  count: number;
+  resetAt: number;
+}
+
+interface GuestUpdateSubmission {
+  ticketId: string;
+  knecCode: string;
+  schoolName: string;
+  county: string;
+  fieldToUpdate: string;
+  proposedValue: string;
+  reason: string;
+  contactName: string;
+  contactEmail: string;
+  submittedAt: string;
+  status: 'queued';
+}
+
+const FIREBASE_JWKS = createRemoteJWKSet(
+  new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'),
+);
+
+let cachedBaseSchools: SchoolRecord[] | null = null;
+let cachedFirebaseConfig: FirebaseConfigFile | null = null;
+let cachedOverrides: Map<string, SchoolRecord> = new Map();
+let overridesLastFetchedAt = 0;
+const OVERRIDES_TTL_MS = 10_000;
+
+const keyLookupCache = new Map<string, CachedKeyRecord>();
+const KEY_CACHE_TTL_MS = 5_000;
+
+const apiRateLimits = new Map<string, RateBucket>();
+const ipRateLimits = new Map<string, RateBucket>();
+const guestUpdateQueue: GuestUpdateSubmission[] = [];
+
+function loadFirebaseConfig(): FirebaseConfigFile | null {
+  if (cachedFirebaseConfig) return cachedFirebaseConfig;
+  const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+  if (!fs.existsSync(configPath)) return null;
+  try {
+    cachedFirebaseConfig = JSON.parse(fs.readFileSync(configPath, 'utf8')) as FirebaseConfigFile;
+    return cachedFirebaseConfig;
+  } catch {
+    return null;
+  }
+}
+
+function loadBaseSchools(): SchoolRecord[] {
+  if (cachedBaseSchools) return cachedBaseSchools;
+  const dataPath = path.resolve(process.cwd(), 'data', 'schools.json');
+  const raw = fs.readFileSync(dataPath, 'utf8');
+  cachedBaseSchools = JSON.parse(raw) as SchoolRecord[];
+  return cachedBaseSchools;
+}
+
+function readFirestoreField(fields: Record<string, FirestoreStringValue> | undefined, key: string): string {
+  const f = fields?.[key];
+  if (!f) return '';
+  if (typeof f.stringValue === 'string') return f.stringValue;
+  if (typeof f.integerValue === 'string') return f.integerValue;
+  if (typeof f.timestampValue === 'string') return f.timestampValue;
+  return '';
+}
+
+function normalizeKnecCode(code: string): string {
+  const clean = code.trim().toUpperCase();
+  return /^\d{4,7}$/.test(clean) ? clean.padStart(8, '0') : clean;
+}
+
+function findSchoolByKnec(schools: SchoolRecord[], rawCode: string): SchoolRecord | undefined {
+  const exact = rawCode.trim().toUpperCase();
+  const padded = normalizeKnecCode(exact);
+  return schools.find(
+    (s) => s.knecCode.toUpperCase() === exact || s.knecCode.toUpperCase() === padded,
+  );
+}
+
+async function getLiveOverrides(forceRefresh = false): Promise<Map<string, SchoolRecord>> {
+  const now = Date.now();
+  if (!forceRefresh && now - overridesLastFetchedAt < OVERRIDES_TTL_MS) {
+    return cachedOverrides;
+  }
+
+  const fb = loadFirebaseConfig();
+  if (!fb || !fb.projectId || fb.projectId === 'remixed-project-id') {
+    overridesLastFetchedAt = now;
+    return cachedOverrides;
+  }
+
+  const dbId = fb.firestoreDatabaseId || '(default)';
+  const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    fb.projectId,
+  )}/databases/${encodeURIComponent(dbId)}/documents/schoolOverrides?pageSize=300&key=${encodeURIComponent(
+    fb.apiKey,
+  )}`;
+
+  try {
+    const res = await fetch(endpoint, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) {
+      overridesLastFetchedAt = now;
+      return cachedOverrides;
+    }
+    const json = (await res.json()) as { documents?: FirestoreDocument[] };
+    const nextMap = new Map<string, SchoolRecord>();
+    for (const doc of json.documents ?? []) {
+      const f = doc.fields;
+      const rawKnec = readFirestoreField(f, 'knecCode');
+      if (!rawKnec) continue;
+      const knecCode = normalizeKnecCode(rawKnec);
+      nextMap.set(knecCode, {
+        serialNo: 0,
+        knecCode,
+        uic: readFirestoreField(f, 'uic'),
+        schoolName: readFirestoreField(f, 'schoolName'),
+        region: readFirestoreField(f, 'region'),
+        county: readFirestoreField(f, 'county'),
+        subCounty: readFirestoreField(f, 'subCounty'),
+        cluster: readFirestoreField(f, 'cluster'),
+        schoolCategory: readFirestoreField(f, 'schoolCategory'),
+        schoolType: readFirestoreField(f, 'schoolType'),
+        disabilityType: readFirestoreField(f, 'disabilityType'),
+        accommodationType: readFirestoreField(f, 'accommodationType'),
+        gender: readFirestoreField(f, 'gender'),
+        updatedAt: readFirestoreField(f, 'updatedAt') || doc.updateTime || new Date().toISOString(),
+        isOverride: true,
+      });
+    }
+    cachedOverrides = nextMap;
+    overridesLastFetchedAt = now;
+  } catch {
+    overridesLastFetchedAt = now;
+  }
+
+  return cachedOverrides;
+}
+
+export async function getMergedSchools(forceRefresh = false): Promise<{
+  schools: SchoolRecord[];
+  overrideCount: number;
+  lastSyncedAt: string;
+}> {
+  const base = loadBaseSchools();
+  const overrides = await getLiveOverrides(forceRefresh);
+
+  if (overrides.size === 0) {
+    return {
+      schools: base,
+      overrideCount: 0,
+      lastSyncedAt: new Date(overridesLastFetchedAt || Date.now()).toISOString(),
+    };
+  }
+
+  const merged = base.map((school) => {
+    const ov = overrides.get(school.knecCode);
+    if (!ov) return school;
+    return {
+      ...school,
+      ...ov,
+      serialNo: school.serialNo,
+      isOverride: true,
+    };
+  });
+
+  return {
+    schools: merged,
+    overrideCount: overrides.size,
+    lastSyncedAt: new Date(overridesLastFetchedAt || Date.now()).toISOString(),
+  };
+}
+
+function buildMeta(schools: SchoolRecord[], overrideCount: number, lastSyncedAt: string): DirectoryMeta {
+  const countyMap = new Map<string, { region: string; count: number; subs: Set<string> }>();
+  const regions = new Set<string>();
+  const clusters = new Set<string>();
+  const accommodations = new Set<string>();
+  const genders = new Set<string>();
+  const schoolTypes = new Set<string>();
+
+  for (const s of schools) {
+    regions.add(s.region);
+    clusters.add(s.cluster);
+    accommodations.add(s.accommodationType);
+    genders.add(s.gender);
+    schoolTypes.add(s.schoolType);
+
+    let entry = countyMap.get(s.county);
+    if (!entry) {
+      entry = { region: s.region, count: 0, subs: new Set<string>() };
+      countyMap.set(s.county, entry);
+    }
+    entry.count += 1;
+    if (s.subCounty) entry.subs.add(s.subCounty);
+  }
+
+  const counties: CountyStat[] = Array.from(countyMap.entries())
+    .map(([county, info]) => ({
+      county,
+      region: info.region,
+      count: info.count,
+      subCounties: Array.from(info.subs).sort(),
+    }))
+    .sort((a, b) => a.county.localeCompare(b.county));
+
+  return {
+    totalSchools: schools.length,
+    totalCounties: counties.length,
+    counties,
+    regions: Array.from(regions).sort(),
+    clusters: Array.from(clusters).sort(),
+    accommodations: Array.from(accommodations).sort(),
+    genders: Array.from(genders).sort(),
+    schoolTypes: Array.from(schoolTypes).sort(),
+    overrideCount,
+    lastSyncedAt,
+  };
+}
+
+function filterSchools(schools: SchoolRecord[], query: Request['query']): SchoolRecord[] {
+  const q = typeof query.q === 'string' ? query.q.trim().toUpperCase().replace(/[’‘]/g, "'") : '';
+  const county = typeof query.county === 'string' ? query.county.trim().toUpperCase() : '';
+  const subCounty = typeof query.subCounty === 'string' ? query.subCounty.trim().toUpperCase() : '';
+  const region = typeof query.region === 'string' ? query.region.trim().toUpperCase() : '';
+  const cluster = typeof query.cluster === 'string' ? query.cluster.trim().toUpperCase() : '';
+  const accommodation =
+    typeof query.accommodation === 'string' ? query.accommodation.trim().toUpperCase() : '';
+  const gender = typeof query.gender === 'string' ? query.gender.trim().toUpperCase() : '';
+  const schoolType = typeof query.type === 'string' ? query.type.trim().toUpperCase() : '';
+
+  if (!q && !county && !subCounty && !region && !cluster && !accommodation && !gender && !schoolType) {
+    return schools;
+  }
+
+  return schools.filter((s) => {
+    if (county && s.county !== county) return false;
+    if (subCounty && s.subCounty !== subCounty) return false;
+    if (region && s.region !== region) return false;
+    if (cluster && s.cluster !== cluster) return false;
+    if (accommodation && s.accommodationType !== accommodation) return false;
+    if (gender && s.gender !== gender) return false;
+    if (schoolType && s.schoolType !== schoolType) return false;
+
+    if (q) {
+      const matchesKnec = s.knecCode.toUpperCase().includes(q);
+      const matchesUic = s.uic.toUpperCase().includes(q);
+      const matchesName = s.schoolName.toUpperCase().includes(q);
+      const matchesCounty = s.county.includes(q);
+      const matchesSub = s.subCounty.includes(q);
+      if (!matchesKnec && !matchesUic && !matchesName && !matchesCounty && !matchesSub) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+}
+
+function checkRateLimit(
+  store: Map<string, RateBucket>,
+  bucketKey: string,
+  limit: number,
+  windowMs = 60_000,
+): { allowed: boolean; limit: number; remaining: number; resetEpochSec: number; retryAfterSec: number } {
+  const now = Date.now();
+  let bucket = store.get(bucketKey);
+
+  if (!bucket || now >= bucket.resetAt) {
+    bucket = { count: 0, resetAt: now + windowMs };
+    store.set(bucketKey, bucket);
+  }
+
+  bucket.count += 1;
+  const remaining = Math.max(0, limit - bucket.count);
+  const resetEpochSec = Math.ceil(bucket.resetAt / 1000);
+  const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+
+  return {
+    allowed: bucket.count <= limit,
+    limit,
+    remaining,
+    resetEpochSec,
+    retryAfterSec,
+  };
+}
+
+function getClientIp(req: Request): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.length > 0) {
+    return forwarded.split(',')[0].trim();
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+async function verifyDeveloperApiKey(rawKey: string): Promise<CachedKeyRecord | null> {
+  if (!rawKey.startsWith('kns_live_') || rawKey.length < 24 || rawKey.length > 128) {
+    return null;
+  }
+
+  const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex');
+  const now = Date.now();
+  const cached = keyLookupCache.get(keyHash);
+  if (cached && now - cached.fetchedAt < KEY_CACHE_TTL_MS) {
+    return cached.status === 'active' ? cached : null;
+  }
+
+  const fb = loadFirebaseConfig();
+  if (!fb || !fb.projectId || fb.projectId === 'remixed-project-id') {
+    return null;
+  }
+
+  const dbId = fb.firestoreDatabaseId || '(default)';
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    fb.projectId,
+  )}/databases/${encodeURIComponent(dbId)}/documents/keyHashes/${keyHash}?key=${encodeURIComponent(
+    fb.apiKey,
+  )}`;
+
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) {
+      return null;
+    }
+    const doc = (await res.json()) as FirestoreDocument;
+    const status = readFirestoreField(doc.fields, 'status') === 'active' ? 'active' : 'revoked';
+    const ownerUid = readFirestoreField(doc.fields, 'ownerUid');
+    const tier = readFirestoreField(doc.fields, 'tier') || 'standard';
+    const rateLimitRaw = Number.parseInt(readFirestoreField(doc.fields, 'rateLimitPerMinute'), 10);
+    const rateLimitPerMinute = Number.isFinite(rateLimitRaw) && rateLimitRaw >= 10 ? rateLimitRaw : 60;
+
+    const record: CachedKeyRecord = {
+      status,
+      ownerUid,
+      tier,
+      rateLimitPerMinute,
+      fetchedAt: now,
+    };
+    keyLookupCache.set(keyHash, record);
+    return status === 'active' ? record : null;
+  } catch {
+    return null;
+  }
+}
+
+async function requireApiKeyMiddleware(req: Request, res: Response, next: NextFunction) {
+  const headerKey =
+    (typeof req.headers['x-api-key'] === 'string' && req.headers['x-api-key'].trim()) ||
+    (typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')
+      ? req.headers.authorization.slice(7).trim()
+      : '');
+
+  const clientIp = getClientIp(req);
+
+  if (!headerKey) {
+    recordApiEvent({ endpoint: req.originalUrl, status: 401, tier: 'missing' });
+    res.status(401).json({
+      error: 'missing_api_key',
+      message: 'Provide a valid API key via the X-API-Key header or Authorization: Bearer <key>.',
+    });
+    return;
+  }
+
+  const keyInfo = await verifyDeveloperApiKey(headerKey);
+  if (!keyInfo) {
+    const failLimit = checkRateLimit(ipRateLimits, `auth_fail:${clientIp}`, 20);
+    res.setHeader('X-RateLimit-Limit', String(failLimit.limit));
+    res.setHeader('X-RateLimit-Remaining', String(failLimit.remaining));
+    res.setHeader('X-RateLimit-Reset', String(failLimit.resetEpochSec));
+    if (!failLimit.allowed) {
+      recordApiEvent({ endpoint: req.originalUrl, status: 429, tier: 'invalid' });
+      res.setHeader('Retry-After', String(failLimit.retryAfterSec));
+      res.status(429).json({
+        error: 'rate_limit_exceeded',
+        message: 'Too many invalid API key attempts. Retry later.',
+      });
+      return;
+    }
+    recordApiEvent({ endpoint: req.originalUrl, status: 401, tier: 'invalid' });
+    res.status(401).json({
+      error: 'invalid_or_revoked_api_key',
+      message: 'API key is invalid or has been revoked.',
+    });
+    return;
+  }
+
+  const keyHash = crypto.createHash('sha256').update(headerKey).digest('hex');
+  const rl = checkRateLimit(apiRateLimits, keyHash, keyInfo.rateLimitPerMinute);
+  res.setHeader('X-RateLimit-Limit', String(rl.limit));
+  res.setHeader('X-RateLimit-Remaining', String(rl.remaining));
+  res.setHeader('X-RateLimit-Reset', String(rl.resetEpochSec));
+  res.setHeader('X-API-Version', '1.0');
+
+  if (!rl.allowed) {
+    recordApiEvent({ endpoint: req.originalUrl, status: 429, tier: keyInfo.tier });
+    res.setHeader('Retry-After', String(rl.retryAfterSec));
+    res.status(429).json({
+      error: 'rate_limit_exceeded',
+      message: `Rate limit of ${rl.limit} requests per minute exceeded.`,
+      retryAfterSeconds: rl.retryAfterSec,
+    });
+    return;
+  }
+
+  recordApiEvent({ endpoint: req.originalUrl, status: 200, tier: keyInfo.tier });
+  (req as Request & { apiKeyMeta?: CachedKeyRecord }).apiKeyMeta = keyInfo;
+  next();
+}
+
+export function createApiApp() {
+  const app = express();
+  app.use(express.json({ limit: '64kb' }));
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-API-Key');
+    res.setHeader(
+      'Access-Control-Expose-Headers',
+      'X-RateLimit-Limit,X-RateLimit-Remaining,X-RateLimit-Reset,X-API-Version,Retry-After',
+    );
+    next();
+  });
+
+  app.options('/api/*', (_req, res) => {
+    res.status(204).end();
+  });
+
+  app.get('/api/health', (_req, res) => {
+    const schools = loadBaseSchools();
+    res.json({
+      status: 'ok',
+      service: 'kenya-senior-schools-directory',
+      totalBaseRecords: schools.length,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get('/api/meta', async (_req, res) => {
+    const { schools, overrideCount, lastSyncedAt } = await getMergedSchools();
+    res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+    res.json(buildMeta(schools, overrideCount, lastSyncedAt));
+  });
+
+  app.post('/api/sync/refresh', async (_req, res) => {
+    const { overrideCount, lastSyncedAt } = await getMergedSchools(true);
+    res.json({ refreshed: true, overrideCount, lastSyncedAt });
+  });
+
+  app.get('/api/schools', async (req, res) => {
+    const { schools, overrideCount, lastSyncedAt } = await getMergedSchools();
+    const filtered = filterSchools(schools, req.query);
+
+    const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '25'), 10) || 25));
+    const compact = req.query.compact === '1' || req.query.compact === 'true';
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * limit;
+    const slice = filtered.slice(start, start + limit);
+
+    const data = compact
+      ? slice.map((s) => ({
+          knecCode: s.knecCode,
+          uic: s.uic,
+          schoolName: s.schoolName,
+          county: s.county,
+          subCounty: s.subCounty,
+          cluster: s.cluster,
+          accommodationType: s.accommodationType,
+          gender: s.gender,
+          isOverride: Boolean(s.isOverride),
+        }))
+      : slice;
+
+    res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=30');
+    res.json({
+      data,
+      pagination: {
+        page: safePage,
+        limit,
+        total,
+        totalPages,
+        hasNext: safePage < totalPages,
+        hasPrev: safePage > 1,
+      },
+      sync: {
+        overrideCount,
+        lastSyncedAt,
+      },
+    });
+  });
+
+  app.get('/api/schools/:knecCode', async (req, res) => {
+    const knecCode = String(req.params.knecCode || '').trim();
+    if (!knecCode || knecCode.length > 24) {
+      res.status(400).json({ error: 'invalid_knec_code', message: 'Invalid KNEC code format.' });
+      return;
+    }
+
+    const { schools, overrideCount, lastSyncedAt } = await getMergedSchools();
+    const match = findSchoolByKnec(schools, knecCode);
+    if (!match) {
+      res.status(404).json({ error: 'school_not_found', message: `No Senior School found with KNEC code ${knecCode}.` });
+      return;
+    }
+
+    if (req.query.track !== '0') {
+      recordSchoolView({
+        knecCode: match.knecCode,
+        schoolName: match.schoolName,
+        county: match.county,
+      });
+    }
+
+    const related = schools
+      .filter((s) => s.county === match.county && s.knecCode !== match.knecCode)
+      .sort((a, b) => {
+        const aSameSub = a.subCounty === match.subCounty ? 0 : 1;
+        const bSameSub = b.subCounty === match.subCounty ? 0 : 1;
+        return aSameSub - bSameSub || a.schoolName.localeCompare(b.schoolName);
+      })
+      .slice(0, 8);
+
+    res.json({ data: match, related, sync: { overrideCount, lastSyncedAt } });
+  });
+
+  app.get('/api/county/:slug', async (req, res) => {
+    const slug = slugify(String(req.params.slug || ''));
+    const { schools, overrideCount, lastSyncedAt } = await getMergedSchools();
+    const countySchools = schools.filter((s) => slugify(s.county) === slug);
+    if (countySchools.length === 0) {
+      res.status(404).json({ error: 'county_not_found', message: `No county matched "${slug}".` });
+      return;
+    }
+    const countyName = countySchools[0].county;
+    const region = countySchools[0].region;
+    const subCounties = Array.from(new Set(countySchools.map((s) => s.subCounty))).sort();
+
+    res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+    res.json({
+      county: countyName,
+      region,
+      total: countySchools.length,
+      subCounties,
+      schools: countySchools,
+      sync: { overrideCount, lastSyncedAt },
+    });
+  });
+
+  app.post('/api/analytics/event', (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const type = typeof body.type === 'string' ? body.type : '';
+    const device = detectDeviceFromUa(req.headers['user-agent']);
+
+    if (type === 'page_view') {
+      const pagePath = typeof body.path === 'string' ? body.path : '/';
+      const visitorId =
+        typeof body.visitorId === 'string' && body.visitorId.trim()
+          ? body.visitorId.trim()
+          : crypto.createHash('sha256').update(getClientIp(req)).digest('hex').slice(0, 12);
+      recordPageView({ visitorId, pagePath, device });
+    } else if (type === 'search') {
+      const queryStr = typeof body.query === 'string' ? body.query : '';
+      const countyStr = typeof body.county === 'string' ? body.county : '';
+      const resultsCount = Number.isFinite(Number(body.resultsCount)) ? Number(body.resultsCount) : 0;
+      const source = body.source === 'home' ? 'home' : 'directory';
+      recordSearchEvent({
+        query: queryStr,
+        county: countyStr,
+        resultsCount,
+        source,
+      });
+    }
+
+    res.status(204).end();
+  });
+
+  app.get('/api/admin/overview', async (req, res) => {
+    const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+    if (!authHeader.startsWith('Bearer ')) {
+      res.status(401).json({ error: 'missing_bearer_token' });
+      return;
+    }
+
+    const fb = loadFirebaseConfig();
+    if (!fb || !fb.projectId) {
+      res.status(503).json({ error: 'firebase_not_configured' });
+      return;
+    }
+
+    try {
+      const token = authHeader.slice(7).trim();
+      const { payload } = await jwtVerify(token, FIREBASE_JWKS, {
+        issuer: `https://securetoken.google.com/${fb.projectId}`,
+        audience: fb.projectId,
+      });
+
+      const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
+      if (email !== 'martin.mbuco@gmail.com' || payload.email_verified !== true) {
+        res.status(403).json({ error: 'super_admin_required' });
+        return;
+      }
+
+      res.json({
+        analytics: getAnalyticsSummary(),
+        guestUpdateQueue: guestUpdateQueue.slice(0, 50),
+      });
+    } catch {
+      res.status(401).json({ error: 'invalid_firebase_token' });
+    }
+  });
+
+  app.get('/ads.txt', (_req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send('google.com, pub-4696915371021515, DIRECT, f08c47fec0942fa0\n');
+  });
+
+  app.get('/robots.txt', (req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildRobotsTxt(getOrigin(req)));
+  });
+
+  app.get('/sitemap.xml', async (req, res) => {
+    const { schools } = await getMergedSchools();
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildCompleteSitemapXml(getOrigin(req), schools));
+  });
+
+  app.get('/sitemap-schools.xml', async (req, res) => {
+    const { schools } = await getMergedSchools();
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildAllSchoolsSitemapXml(getOrigin(req), schools));
+  });
+
+  app.get('/sitemaps/index.xml', async (req, res) => {
+    const { schools } = await getMergedSchools();
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildSitemapIndexXml(getOrigin(req), schools.length));
+  });
+
+  app.get('/sitemaps/core.xml', (req, res) => {
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildCoreSitemapXml(getOrigin(req)));
+  });
+
+  app.get('/sitemaps/counties.xml', async (req, res) => {
+    const { schools } = await getMergedSchools();
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildCountiesSitemapXml(getOrigin(req), schools));
+  });
+
+  app.get('/sitemaps/schools-:shard.xml', async (req, res) => {
+    const shard = Number.parseInt(String(req.params.shard || ''), 10);
+    if (!Number.isFinite(shard) || shard < 1) {
+      res.status(404).send('Sitemap shard not found');
+      return;
+    }
+    const { schools } = await getMergedSchools();
+    const xml = buildSchoolsSitemapShardXml(getOrigin(req), schools, shard);
+    if (!xml) {
+      res.status(404).send('Sitemap shard not found');
+      return;
+    }
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(xml);
+  });
+
+  app.post('/api/updates', (req, res) => {
+    const clientIp = getClientIp(req);
+    const rl = checkRateLimit(ipRateLimits, `guest_update:${clientIp}`, 5, 60_000);
+    res.setHeader('X-RateLimit-Limit', String(rl.limit));
+    res.setHeader('X-RateLimit-Remaining', String(rl.remaining));
+    res.setHeader('X-RateLimit-Reset', String(rl.resetEpochSec));
+
+    if (!rl.allowed) {
+      res.status(429).json({
+        error: 'rate_limit_exceeded',
+        message: 'Too many update submissions. Please wait a minute before retrying.',
+      });
+      return;
+    }
+
+    const body = req.body as Record<string, unknown>;
+    const knecCode = typeof body.knecCode === 'string' ? body.knecCode.trim() : '';
+    const schoolName = typeof body.schoolName === 'string' ? body.schoolName.trim() : '';
+    const county = typeof body.county === 'string' ? body.county.trim() : '';
+    const fieldToUpdate = typeof body.fieldToUpdate === 'string' ? body.fieldToUpdate.trim() : '';
+    const proposedValue = typeof body.proposedValue === 'string' ? body.proposedValue.trim() : '';
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    const contactName = typeof body.contactName === 'string' ? body.contactName.trim() : '';
+    const contactEmail = typeof body.contactEmail === 'string' ? body.contactEmail.trim() : '';
+
+    if (
+      knecCode.length < 4 ||
+      knecCode.length > 20 ||
+      schoolName.length < 2 ||
+      schoolName.length > 200 ||
+      county.length < 2 ||
+      county.length > 64 ||
+      proposedValue.length < 1 ||
+      proposedValue.length > 300 ||
+      reason.length < 5 ||
+      reason.length > 1000 ||
+      contactName.length < 2 ||
+      contactName.length > 120 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)
+    ) {
+      res.status(400).json({
+        error: 'validation_error',
+        message: 'Please fill out all required school update fields with valid lengths and email.',
+      });
+      return;
+    }
+
+    const ticketId = `TKT-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const submission: GuestUpdateSubmission = {
+      ticketId,
+      knecCode,
+      schoolName,
+      county,
+      fieldToUpdate: fieldToUpdate || 'other',
+      proposedValue,
+      reason,
+      contactName,
+      contactEmail,
+      submittedAt: new Date().toISOString(),
+      status: 'queued',
+    };
+
+    guestUpdateQueue.unshift(submission);
+    if (guestUpdateQueue.length > 200) guestUpdateQueue.pop();
+
+    res.status(201).json({
+      accepted: true,
+      ticketId,
+      submittedAt: submission.submittedAt,
+      message: 'Correction request queued for directory review.',
+    });
+  });
+
+  app.post('/api/dev/verify-token', async (req, res) => {
+    const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+    if (!authHeader.startsWith('Bearer ')) {
+      res.status(401).json({ error: 'missing_bearer_token' });
+      return;
+    }
+
+    const fb = loadFirebaseConfig();
+    if (!fb || !fb.projectId) {
+      res.status(503).json({ error: 'firebase_not_configured' });
+      return;
+    }
+
+    try {
+      const token = authHeader.slice(7).trim();
+      const { payload } = await jwtVerify(token, FIREBASE_JWKS, {
+        issuer: `https://securetoken.google.com/${fb.projectId}`,
+        audience: fb.projectId,
+      });
+      res.json({
+        valid: true,
+        uid: payload.sub,
+        email: payload.email ?? null,
+        emailVerified: Boolean(payload.email_verified),
+      });
+    } catch {
+      res.status(401).json({ error: 'invalid_firebase_token' });
+    }
+  });
+
+  // =========================================================================
+  // Third-Party Developer REST API v1 (API Key Auth + Rate Limiting)
+  // =========================================================================
+  app.use('/api/v1', requireApiKeyMiddleware);
+
+  app.get('/api/v1/schools', async (req, res) => {
+    const { schools, overrideCount, lastSyncedAt } = await getMergedSchools();
+    const filtered = filterSchools(schools, req.query);
+
+    const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '25'), 10) || 25));
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * limit;
+
+    res.json({
+      data: filtered.slice(start, start + limit),
+      pagination: {
+        page: safePage,
+        limit,
+        total,
+        totalPages,
+        hasNext: safePage < totalPages,
+        hasPrev: safePage > 1,
+      },
+      sync: {
+        overrideCount,
+        lastSyncedAt,
+      },
+    });
+  });
+
+  app.get('/api/v1/schools/:knecCode', async (req, res) => {
+    const knecCode = String(req.params.knecCode || '').trim();
+    const { schools, overrideCount, lastSyncedAt } = await getMergedSchools();
+    const match = findSchoolByKnec(schools, knecCode);
+    if (!match) {
+      res.status(404).json({ error: 'school_not_found', message: `School with KNEC code ${knecCode} not found.` });
+      return;
+    }
+    res.json({ data: match, sync: { overrideCount, lastSyncedAt } });
+  });
+
+  app.get('/api/v1/counties', async (_req, res) => {
+    const { schools, overrideCount, lastSyncedAt } = await getMergedSchools();
+    const meta = buildMeta(schools, overrideCount, lastSyncedAt);
+    res.json({
+      totalCounties: meta.totalCounties,
+      totalSchools: meta.totalSchools,
+      counties: meta.counties,
+      lastSyncedAt,
+    });
+  });
+
+  app.get('/api/v1/sync', async (req, res) => {
+    const sinceRaw = typeof req.query.since === 'string' ? req.query.since.trim() : '';
+    const sinceMs = sinceRaw ? Date.parse(sinceRaw) : 0;
+    const overrides = await getLiveOverrides(true);
+
+    const records = Array.from(overrides.values()).filter((rec) => {
+      if (!sinceMs || Number.isNaN(sinceMs)) return true;
+      const updatedMs = rec.updatedAt ? Date.parse(rec.updatedAt) : 0;
+      return updatedMs >= sinceMs;
+    });
+
+    res.json({
+      serverTimestamp: new Date().toISOString(),
+      since: sinceRaw || null,
+      changedCount: records.length,
+      records,
+    });
+  });
+
+  app.post('/api/v1/updates', (req, res) => {
+    const body = req.body as Record<string, unknown>;
+    const knecCode = typeof body.knecCode === 'string' ? body.knecCode.trim() : '';
+    const schoolName = typeof body.schoolName === 'string' ? body.schoolName.trim() : '';
+    const county = typeof body.county === 'string' ? body.county.trim() : '';
+    const fieldToUpdate = typeof body.fieldToUpdate === 'string' ? body.fieldToUpdate.trim() : 'other';
+    const proposedValue = typeof body.proposedValue === 'string' ? body.proposedValue.trim() : '';
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+
+    if (!knecCode || !schoolName || !county || !proposedValue || reason.length < 5) {
+      res.status(400).json({
+        error: 'validation_error',
+        message: 'Required fields: knecCode, schoolName, county, proposedValue, reason (min 5 chars).',
+      });
+      return;
+    }
+
+    const ticketId = `API-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    res.status(202).json({
+      accepted: true,
+      ticketId,
+      knecCode,
+      fieldToUpdate,
+      submittedAt: new Date().toISOString(),
+    });
+  });
+
+  return app;
+}
