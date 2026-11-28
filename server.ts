@@ -41,7 +41,21 @@ async function startServer() {
     });
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir, { maxAge: '1d', index: false }));
+    app.use(
+      express.static(distDir, {
+        maxAge: '1d',
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('registerSW.js') ||
+            filePath.endsWith('manifest.webmanifest')
+          ) {
+            res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+          }
+        },
+      }),
+    );
     app.get('*', async (req, res) => {
       const indexFile = path.join(distDir, 'index.html');
       if (!fs.existsSync(indexFile)) {

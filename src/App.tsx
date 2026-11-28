@@ -19,6 +19,8 @@ import { DeveloperPortal } from './components/DeveloperPortal';
 import { DirectoryView } from './components/DirectoryView';
 import { HomePage } from './components/HomePage';
 import { LegalPage } from './components/LegalPages';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { SchoolDetailDrawer } from './components/SchoolDetailDrawer';
 import { SchoolDetailPage } from './components/SchoolDetailPage';
 import { SitemapPage } from './components/SitemapPage';
@@ -375,8 +377,10 @@ export default function App() {
             )}
           </nav>
 
-          {/* Zone 3: Theme Toggle + Primary Account Action */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Zone 3: Install App + Theme Toggle + Primary Account Action */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <PWAInstallButton />
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -571,6 +575,8 @@ export default function App() {
         isAdmin={isAdmin}
         adminUid={user?.uid}
       />
+
+      <OfflineIndicator />
     </div>
   );
 }

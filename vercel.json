@@ -9,7 +9,7 @@
   },
   "rewrites": [
     {
-      "source": "/((?!assets/|src/|favicon.ico).*)",
+      "source": "/((?!assets/|src/|favicon\\.ico|manifest\\.webmanifest|sw\\.js|registerSW\\.js|workbox-.*\\.js|pwa-.*\\.png|apple-touch-icon\\.png).*)",
       "destination": "/api/index"
     }
   ]
