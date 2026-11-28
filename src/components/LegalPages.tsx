@@ -118,7 +118,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ type, onNavigate }) => {
           </h2>
           <p>
             Reading school pages and searching counties requires no account and collects no personal
-            details. If you sign in with Google, GitHub, Facebook, or Email & Password to submit
+            details. If you sign in with Google, Facebook, or Email & Password to submit
             tracked corrections or request developer access, we store only your name, verified email
             address, and sign-in method securely.
           </p>

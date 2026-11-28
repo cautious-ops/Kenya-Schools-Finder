@@ -1,7 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import {
   FacebookAuthProvider,
-  GithubAuthProvider,
   GoogleAuthProvider,
   getAuth,
   type User,
@@ -23,7 +22,6 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
 export const googleProvider = new GoogleAuthProvider();
-export const githubProvider = new GithubAuthProvider();
 export const facebookProvider = new FacebookAuthProvider();
 
 export enum OperationType {

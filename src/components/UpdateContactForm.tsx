@@ -283,7 +283,7 @@ export const UpdateContactForm: React.FC<UpdateContactFormProps> = ({
         {!user && (
           <div className="p-3.5 bg-[#F8F7F4] dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg flex flex-wrap items-center justify-between gap-3 text-xs">
             <span className="text-slate-700 dark:text-slate-300">
-              Sign in with Google, GitHub, Facebook, or Email to track your request live.
+              Sign in with Google, Facebook, or Email to track your request live.
             </span>
             <button
               type="button"

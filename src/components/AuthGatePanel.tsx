@@ -12,7 +12,6 @@ import {
   auth,
   ensureUserProfileDocs,
   facebookProvider,
-  githubProvider,
   googleProvider,
 } from '../firebase';
 
@@ -25,7 +24,7 @@ interface AuthGatePanelProps {
 export const AuthGatePanel: React.FC<AuthGatePanelProps> = ({
   user,
   title = 'Developer & Account Sign In',
-  subtitle = 'Sign in with Google, GitHub, Facebook, or Email & Password to manage API keys or track submitted updates.',
+  subtitle = 'Sign in with Google, Facebook, or Email & Password to manage API keys or track submitted updates.',
 }) => {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
@@ -35,17 +34,12 @@ export const AuthGatePanel: React.FC<AuthGatePanelProps> = ({
   const [notice, setNotice] = useState('');
   const [showSetupGuide, setShowSetupGuide] = useState(false);
 
-  const handlePopupLogin = async (providerName: 'google' | 'github' | 'facebook') => {
+  const handlePopupLogin = async (providerName: 'google' | 'facebook') => {
     setError('');
     setNotice('');
     setLoadingProvider(providerName);
     try {
-      const provider =
-        providerName === 'google'
-          ? googleProvider
-          : providerName === 'github'
-            ? githubProvider
-            : facebookProvider;
+      const provider = providerName === 'google' ? googleProvider : facebookProvider;
       const cred = await signInWithPopup(auth, provider);
       if (cred.user.emailVerified) {
         await ensureUserProfileDocs(cred.user);
@@ -59,6 +53,11 @@ export const AuthGatePanel: React.FC<AuthGatePanelProps> = ({
       if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
         setError(
           `${providerName.charAt(0).toUpperCase() + providerName.slice(1)} sign-in is not yet enabled in Firebase Console. Expand the setup guide below to enable it.`,
+        );
+        setShowSetupGuide(true);
+      } else if (code === 'auth/invalid-credential') {
+        setError(
+          `${providerName.charAt(0).toUpperCase() + providerName.slice(1)} OAuth credentials in Firebase Console are incorrect or expired. Verify the Client ID and Client Secret in Firebase Console → Authentication → Sign-in method.`,
         );
         setShowSetupGuide(true);
       } else if (code === 'auth/account-exists-with-different-credential') {
@@ -199,7 +198,7 @@ export const AuthGatePanel: React.FC<AuthGatePanelProps> = ({
       )}
 
       {/* OAuth Providers Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <button
           type="button"
           disabled={loadingProvider !== null}
@@ -207,15 +206,6 @@ export const AuthGatePanel: React.FC<AuthGatePanelProps> = ({
           className="flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-xs font-semibold bg-slate-900 dark:bg-emerald-800 text-white rounded-lg hover:bg-slate-800 dark:hover:bg-emerald-700 disabled:opacity-50"
         >
           <span>{loadingProvider === 'google' ? 'Connecting...' : 'Google'}</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={loadingProvider !== null}
-          onClick={() => handlePopupLogin('github')}
-          className="flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-xs font-semibold bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-        >
-          <span>{loadingProvider === 'github' ? 'Connecting...' : 'GitHub'}</span>
         </button>
 
         <button
@@ -293,7 +283,7 @@ export const AuthGatePanel: React.FC<AuthGatePanelProps> = ({
         >
           <span className="inline-flex items-center gap-1.5">
             <Info className="w-3.5 h-3.5 text-slate-400" />
-            Sign-In Provider Configuration (GitHub, Facebook, Email/Password)
+            Sign-In Provider Configuration (Facebook, Email/Password)
           </span>
           {showSetupGuide ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
@@ -312,12 +302,12 @@ export const AuthGatePanel: React.FC<AuthGatePanelProps> = ({
                 Enable <strong>Email/Password</strong> for email sign-up and sign-in.
               </li>
               <li>
-                Enable <strong>GitHub</strong> and paste your GitHub OAuth App Client ID & Secret
-                (use the Firebase Auth callback URL shown in the Console).
-              </li>
-              <li>
-                Enable <strong>Facebook</strong> and enter your Meta App ID & App Secret with the
-                Firebase Auth OAuth redirect URI.
+                Enable <strong>Facebook</strong> and enter your Meta App ID &amp; App Secret with the
+                Firebase Auth OAuth redirect URI{' '}
+                <code className="font-mono break-all">
+                  https://round-antler-dk4jk.firebaseapp.com/__/auth/handler
+                </code>
+                .
               </li>
             </ol>
           </div>
