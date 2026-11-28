@@ -3,6 +3,7 @@ import { ArrowRight, CheckCircle2, Edit3, Landmark, Search } from 'lucide-react'
 import type { DirectoryMeta, SchoolRecord } from '../types';
 import { describeAccommodation, describeGender, toTitleCase } from '../utils/schoolLanguage';
 import { getCountyPath, getSchoolPath } from '../utils/slugs';
+import { AdUnit } from './AdUnit';
 
 interface HomePageProps {
   meta: DirectoryMeta | null;
@@ -39,18 +40,18 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
   };
 
   return (
-    <div className="space-y-12 sm:space-y-16">
+    <div className="space-y-8 sm:space-y-14 min-w-0">
       {/* 1. Architectural Hero Split */}
-      <section className="space-y-6">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
-          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-6">
-            <div className="space-y-4">
-              <p className="text-xs font-medium uppercase tracking-widest text-emerald-800 dark:text-emerald-400">
+      <section className="space-y-5 sm:space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-stretch">
+          <div className="lg:col-span-7 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-8 lg:p-10 flex flex-col justify-between gap-5 sm:gap-6">
+            <div className="space-y-3 sm:space-y-4">
+              <p className="text-[11px] sm:text-xs font-medium uppercase tracking-widest text-emerald-800 dark:text-emerald-400">
                 Republic of Kenya · National Senior School Guide
               </p>
               <h1
-                className="font-display font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.1]"
-                style={{ fontSize: 'clamp(2rem, 3.8vw, 3.25rem)' }}
+                className="font-display font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.12]"
+                style={{ fontSize: 'clamp(1.7rem, 3.8vw, 3.25rem)' }}
               >
                 Find Every Senior School in Kenya in Seconds.
               </h1>
@@ -116,14 +117,14 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
             </form>
           </div>
 
-          <div className="lg:col-span-5 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 min-h-[280px] flex items-center justify-center p-3 sm:p-4">
+          <div className="lg:col-span-5 min-w-0 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 min-h-[240px] sm:min-h-[280px] flex items-center justify-center p-3 sm:p-4">
             {heroImgOk ? (
               <img
                 src="/assets/aistudio/Kenya_Schools_Finder_Promotional_Ad_f850153a.png"
                 alt="Kenya Schools Finder — Find Every Senior School in Kenya in Seconds"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgOk(false)}
-                className="w-full h-full max-h-[420px] object-contain rounded-xl"
+                className="w-full h-full max-h-[360px] sm:max-h-[420px] object-contain rounded-xl"
               />
             ) : (
               <div className="w-full h-full bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-900 p-8 flex flex-col justify-end text-white rounded-xl">
@@ -138,33 +139,33 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
         </div>
 
         {/* Full-Width Quantitative Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
-          <div className="p-5 space-y-1">
-            <div className="text-2xl sm:text-3xl font-display font-bold text-slate-900 dark:text-slate-50 tabular-nums">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-1">
+            <div className="text-xl sm:text-3xl font-display font-bold text-slate-900 dark:text-slate-50 tabular-nums">
               {meta ? meta.totalSchools.toLocaleString() : '9,569'}
             </div>
             <div className="text-xs text-slate-600 dark:text-slate-400">
               Individual school profile pages
             </div>
           </div>
-          <div className="p-5 space-y-1">
-            <div className="text-2xl sm:text-3xl font-display font-bold text-slate-900 dark:text-slate-50 tabular-nums">
+          <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-1">
+            <div className="text-xl sm:text-3xl font-display font-bold text-slate-900 dark:text-slate-50 tabular-nums">
               {meta ? meta.totalCounties : 47}
             </div>
             <div className="text-xs text-slate-600 dark:text-slate-400">
               Kenyan counties organized clearly
             </div>
           </div>
-          <div className="p-5 space-y-1">
-            <div className="text-2xl sm:text-3xl font-display font-bold text-slate-900 dark:text-slate-50 tabular-nums">
+          <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-1">
+            <div className="text-xl sm:text-3xl font-display font-bold text-slate-900 dark:text-slate-50 tabular-nums">
               4 Tiers
             </div>
             <div className="text-xs text-slate-600 dark:text-slate-400">
               National, Extra-County, County & Sub-County
             </div>
           </div>
-          <div className="p-5 space-y-1">
-            <div className="text-2xl sm:text-3xl font-display font-bold text-emerald-800 dark:text-emerald-400 tabular-nums">
+          <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-1">
+            <div className="text-xl sm:text-3xl font-display font-bold text-emerald-800 dark:text-emerald-400 tabular-nums">
               Live
             </div>
             <div className="text-xs text-slate-600 dark:text-slate-400">
@@ -174,9 +175,11 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
         </div>
       </section>
 
+      <AdUnit slotKey="home-top" />
+
       {/* 2. Featured School Profiles + Plain-Language Story */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
+        <div className="lg:col-span-7 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
@@ -242,8 +245,8 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
           </div>
         </div>
 
-        <div className="lg:col-span-5 flex flex-col gap-5">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <div className="lg:col-span-5 min-w-0 flex flex-col gap-5">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
             <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
               What Every School Profile Shows
             </h3>
@@ -310,8 +313,10 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
         </div>
       </section>
 
+      <AdUnit slotKey="home-mid" />
+
       {/* 3. All 47 Kenyan Counties Index Grid */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">

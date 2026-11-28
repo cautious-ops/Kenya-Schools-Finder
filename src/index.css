@@ -8,11 +8,18 @@
 }
 
 @layer base {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: #F8F7F4;
     color: #0F172A;
     transition: background-color 180ms ease, color 180ms ease;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .dark body {
@@ -23,6 +30,10 @@
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
+  }
+
+  ins.adsbygoogle {
+    max-width: 100% !important;
   }
 }
 

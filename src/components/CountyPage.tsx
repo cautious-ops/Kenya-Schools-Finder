@@ -3,6 +3,7 @@ import { ArrowRight, Search } from 'lucide-react';
 import type { SchoolRecord } from '../types';
 import { describeAccommodation, describeGender, toTitleCase } from '../utils/schoolLanguage';
 import { getSchoolPath } from '../utils/slugs';
+import { AdUnit } from './AdUnit';
 
 interface CountyPageProps {
   countySlug: string;
@@ -103,10 +104,10 @@ export const CountyPage: React.FC<CountyPageProps> = ({
   const prettyRegion = toTitleCase(data.region);
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-5 sm:space-y-6 min-w-0">
       <nav
         aria-label="Breadcrumb"
-        className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400"
+        className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400"
       >
         <a
           href="/"
@@ -133,9 +134,9 @@ export const CountyPage: React.FC<CountyPageProps> = ({
         <span className="font-semibold text-slate-900 dark:text-slate-100">{prettyCounty}</span>
       </nav>
 
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4 sm:space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-medium uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
               {prettyRegion} Region · Kenya
             </p>
@@ -148,7 +149,7 @@ export const CountyPage: React.FC<CountyPageProps> = ({
             </p>
           </div>
 
-          <div className="relative w-full sm:w-72">
+          <div className="relative w-full sm:w-72 shrink-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -160,11 +161,11 @@ export const CountyPage: React.FC<CountyPageProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex sm:flex-wrap gap-1.5 overflow-x-auto pb-1 sm:pb-0">
           <button
             type="button"
             onClick={() => setSelectedSub('')}
-            className={`px-3 py-1.5 min-h-[36px] text-xs font-medium rounded-lg border transition-colors ${
+            className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-colors ${
               selectedSub === ''
                 ? 'bg-emerald-900 text-white border-emerald-900'
                 : 'bg-[#F8F7F4] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -177,7 +178,7 @@ export const CountyPage: React.FC<CountyPageProps> = ({
               key={sub}
               type="button"
               onClick={() => setSelectedSub(sub)}
-              className={`px-3 py-1.5 min-h-[36px] text-xs font-medium rounded-lg border transition-colors ${
+              className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-colors ${
                 selectedSub === sub
                   ? 'bg-emerald-900 text-white border-emerald-900'
                   : 'bg-[#F8F7F4] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -188,6 +189,8 @@ export const CountyPage: React.FC<CountyPageProps> = ({
           ))}
         </div>
       </div>
+
+      <AdUnit slotKey={`county-${countySlug}`} />
 
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden">
         {filteredSchools.map((s) => {

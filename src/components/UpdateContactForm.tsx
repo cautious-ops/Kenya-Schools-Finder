@@ -267,9 +267,9 @@ export const UpdateContactForm: React.FC<UpdateContactFormProps> = ({
   };
 
   return (
-    <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
       {/* Main Update Contact Form */}
-      <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+      <div className="lg:col-span-7 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             Suggest a School Record Correction
@@ -481,7 +481,7 @@ export const UpdateContactForm: React.FC<UpdateContactFormProps> = ({
       </div>
 
       {/* Live Request Queue */}
-      <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+      <div className="lg:col-span-5 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">

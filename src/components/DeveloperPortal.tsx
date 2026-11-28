@@ -228,7 +228,7 @@ export const DeveloperPortal: React.FC<DeveloperPortalProps> = ({ user, onNaviga
     typeof window !== 'undefined' ? window.location.origin : 'https://your-app.vercel.app';
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-6 min-w-0">
       {/* Top Developer Account / Auth Section */}
       {!user || !user.emailVerified ? (
         <AuthGatePanel user={user} />
@@ -400,7 +400,7 @@ export const DeveloperPortal: React.FC<DeveloperPortalProps> = ({ user, onNaviga
 
       {/* Interactive API Playground & Rate-Limit Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="lg:col-span-7 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex items-center gap-2">
             <Terminal className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -426,7 +426,7 @@ export const DeveloperPortal: React.FC<DeveloperPortalProps> = ({ user, onNaviga
               <select
                 value={testEndpoint}
                 onChange={(e) => setTestEndpoint(e.target.value)}
-                className="flex-1 px-3 py-2.5 min-h-[44px] text-xs font-mono bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg"
+                className="flex-1 min-w-0 px-3 py-2.5 min-h-[44px] text-xs font-mono bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg"
               >
                 <option value="/api/v1/schools?county=NAIROBI&limit=5">
                   GET /api/v1/schools?county=NAIROBI&limit=5
@@ -448,7 +448,7 @@ export const DeveloperPortal: React.FC<DeveloperPortalProps> = ({ user, onNaviga
           </form>
 
           {testResponse && (
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 min-w-0">
               <div className="flex flex-wrap items-center gap-3 text-xs font-mono bg-[#F8F7F4] dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 tabular-nums">
                 <span
                   className={`font-semibold ${
@@ -473,7 +473,7 @@ export const DeveloperPortal: React.FC<DeveloperPortalProps> = ({ user, onNaviga
         </div>
 
         {/* REST API Reference */}
-        <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4 text-xs">
+        <div className="lg:col-span-5 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4 text-xs">
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
             Developer API Specification
           </h2>

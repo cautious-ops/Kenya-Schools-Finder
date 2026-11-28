@@ -262,10 +262,10 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 flex flex-col pb-20 md:pb-0 transition-colors">
+    <div className="min-h-screen bg-[#F8F7F4] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 flex flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0 overflow-x-clip transition-colors">
       {/* Strict 3-Zone Top Bar */}
       <header className="sticky top-0 z-30 bg-[#F8F7F4]/95 dark:bg-[#090D16]/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4 sm:gap-8">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-6">
           {/* Zone 1: Clean single-element logo mark + wordmark */}
           <a
             href="/"
@@ -273,14 +273,14 @@ export default function App() {
               e.preventDefault();
               navigate('/');
             }}
-            className="inline-flex items-center gap-2.5 font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 sm:gap-2.5 font-display text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 min-w-0"
           >
             <img
               src="/assets/aistudio/Kenya_Schools_Finder_Promotional_Ad_f850153a.png"
               alt="Kenya Schools Finder logo"
               className="h-8 w-8 rounded-lg object-cover bg-white border border-slate-200 dark:border-slate-700 shrink-0"
             />
-            <span>Kenya Schools Finder</span>
+            <span className="truncate">Kenya Schools Finder</span>
           </a>
 
           {/* Zone 2: Clean single-line text navigation links */}
@@ -390,7 +390,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigate(isAdmin ? '/admin' : '/developer')}
-              className="px-4 py-2 min-h-[38px] text-xs font-semibold bg-emerald-900 text-white rounded-lg hover:bg-emerald-950 transition-colors whitespace-nowrap shrink-0"
+              className="px-3 sm:px-4 py-2 min-h-[38px] text-xs font-semibold bg-emerald-900 text-white rounded-lg hover:bg-emerald-950 transition-colors whitespace-nowrap shrink-0"
             >
               {isAdmin ? 'Super Admin' : user ? user.displayName?.split(' ')[0] || 'Account' : 'Sign In'}
             </button>
@@ -399,7 +399,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main className="flex-1 w-full min-w-0 max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-8">
         {renderMainContent()}
       </main>
 
@@ -490,7 +490,7 @@ export default function App() {
       {/* Mobile Bottom Thumb-Zone Navigation */}
       <nav
         aria-label="Mobile bottom navigation"
-        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid h-16 ${
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid h-[calc(4rem+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] ${
           isAdmin ? 'grid-cols-5' : 'grid-cols-4'
         }`}
       >

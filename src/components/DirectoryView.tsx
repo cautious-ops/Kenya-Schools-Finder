@@ -18,6 +18,7 @@ import {
   toTitleCase,
 } from '../utils/schoolLanguage';
 import { getCountyPath, getSchoolPath } from '../utils/slugs';
+import { AdUnit } from './AdUnit';
 
 interface DirectoryViewProps {
   meta: DirectoryMeta | null;
@@ -176,7 +177,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
   };
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-4 min-w-0">
       {/* Header & Metrics Strip */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
@@ -372,6 +373,8 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           </div>
         )}
       </div>
+
+      <AdUnit slotKey={`dir-${county || 'all'}-p${page}`} />
 
       {/* Results Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-600 dark:text-slate-400">
@@ -637,26 +640,26 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
 
       {/* Pagination */}
       {response && response.pagination.totalPages > 1 && (
-        <div className="flex items-center justify-between bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-3 sm:px-4 py-3 text-xs">
           <button
             type="button"
             disabled={!response.pagination.hasPrev}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="inline-flex items-center gap-1 px-3 py-2 min-h-[44px] font-semibold border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 min-h-[44px] font-semibold border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
           >
             <ChevronLeft className="w-4 h-4" />
-            Previous
+            Prev
           </button>
 
           <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-            Page {response.pagination.page} of {response.pagination.totalPages.toLocaleString()}
+            Page {response.pagination.page} / {response.pagination.totalPages.toLocaleString()}
           </span>
 
           <button
             type="button"
             disabled={!response.pagination.hasNext}
             onClick={() => setPage((p) => p + 1)}
-            className="inline-flex items-center gap-1 px-3 py-2 min-h-[44px] font-semibold border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 min-h-[44px] font-semibold border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
           >
             Next
             <ChevronRight className="w-4 h-4" />

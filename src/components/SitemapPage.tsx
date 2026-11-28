@@ -3,6 +3,7 @@ import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, Search } from 'lu
 import type { DirectoryMeta, SchoolRecord } from '../types';
 import { toTitleCase } from '../utils/schoolLanguage';
 import { getCountyPath, getSchoolPath, slugify } from '../utils/slugs';
+import { AdUnit } from './AdUnit';
 
 interface SitemapPageProps {
   meta: DirectoryMeta | null;
@@ -138,8 +139,8 @@ export const SitemapPage: React.FC<SitemapPageProps> = ({ meta, onNavigate }) =>
         {lookupError && <p className="text-xs text-red-700 dark:text-red-400">{lookupError}</p>}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
+        <div className="min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Main Site Pages</h2>
           <ul className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
             {[
@@ -166,7 +167,7 @@ export const SitemapPage: React.FC<SitemapPageProps> = ({ meta, onNavigate }) =>
           </ul>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <div className="min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
               Search Engine XML Sitemaps
@@ -276,7 +277,9 @@ export const SitemapPage: React.FC<SitemapPageProps> = ({ meta, onNavigate }) =>
         </div>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+      <AdUnit slotKey="sitemap-mid" />
+
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
         <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
           All 47 County Directories ({totalSchools.toLocaleString()} Schools)
         </h2>

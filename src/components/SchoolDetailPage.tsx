@@ -26,6 +26,7 @@ import {
   toTitleCase,
 } from '../utils/schoolLanguage';
 import { getCountyPath, getSchoolPath } from '../utils/slugs';
+import { AdUnit } from './AdUnit';
 
 interface SchoolDetailPageProps {
   knecCode: string;
@@ -186,11 +187,11 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
   };
 
   return (
-    <article className="space-y-8">
+    <article className="space-y-6 sm:space-y-8 min-w-0">
       {/* Breadcrumb Navigation */}
       <nav
         aria-label="Breadcrumb"
-        className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400"
+        className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-slate-600 dark:text-slate-400"
       >
         <a
           href="/"
@@ -221,9 +222,9 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
 
       {/* Modern School Hero Showcase */}
       <header className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-        <div className="p-6 sm:p-8 lg:p-10 space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-            <div className="lg:col-span-8 space-y-5">
+        <div className="p-5 sm:p-8 lg:p-10 space-y-5 sm:space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-center">
+            <div className="lg:col-span-8 min-w-0 space-y-4 sm:space-y-5">
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-400">
                   <span>{prettyCounty} County</span>
@@ -324,8 +325,8 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
 
           {/* 4-Column School At-a-Glance Summary Strip */}
           {!editing && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-slate-200 dark:border-slate-800 rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 bg-[#F8F7F4] dark:bg-slate-950">
-              <div className="p-4 space-y-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+              <div className="bg-[#F8F7F4] dark:bg-slate-950 p-4 space-y-1">
                 <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                   <MapPin className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                   <span>Location</span>
@@ -338,7 +339,7 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 space-y-1">
+              <div className="bg-[#F8F7F4] dark:bg-slate-950 p-4 space-y-1">
                 <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                   <Users className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                   <span>Students & Boarding</span>
@@ -349,7 +350,7 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
                 <div className="text-xs text-slate-500 dark:text-slate-400">{accomInfo.label}</div>
               </div>
 
-              <div className="p-4 space-y-1">
+              <div className="bg-[#F8F7F4] dark:bg-slate-950 p-4 space-y-1">
                 <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                   <Award className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                   <span>School Placement Tier</span>
@@ -362,7 +363,7 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 space-y-1">
+              <div className="bg-[#F8F7F4] dark:bg-slate-950 p-4 space-y-1">
                 <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                   <BookOpen className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                   <span>Exam Registration Code</span>
@@ -378,6 +379,8 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
           )}
         </div>
       </header>
+
+      <AdUnit slotKey={`school-top-${school.knecCode}`} />
 
       {/* Admin Edit Form OR Plain-Language School Guide */}
       {editing ? (
@@ -485,9 +488,9 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
           </button>
         </form>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
           {/* Plain Language Breakdown */}
-          <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-6">
+          <div className="lg:col-span-8 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-8 space-y-6">
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 What These School Details Mean
@@ -541,7 +544,7 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
           </div>
 
           {/* Direct Web Link & Quick Navigation */}
-          <aside className="lg:col-span-4 space-y-4">
+          <aside className="lg:col-span-4 min-w-0 space-y-4">
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
               <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
                 <Globe className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
@@ -593,9 +596,11 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
         </div>
       )}
 
+      <AdUnit slotKey={`school-bottom-${school.knecCode}`} />
+
       {/* Nearby Schools in Same County */}
       {related.length > 0 && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
