@@ -92,6 +92,7 @@ export function buildCoreSitemapXml(origin: string): string {
     { path: '/directory', priority: '0.9', freq: 'daily' },
     { path: '/updates', priority: '0.7', freq: 'weekly' },
     { path: '/developer', priority: '0.7', freq: 'weekly' },
+    { path: '/embed-code', priority: '0.75', freq: 'weekly' },
     { path: '/sitemap', priority: '0.6', freq: 'weekly' },
     { path: '/terms', priority: '0.4', freq: 'monthly' },
     { path: '/privacy', priority: '0.4', freq: 'monthly' },
@@ -141,6 +142,7 @@ export function buildCompleteSitemapXml(origin: string, schools: SchoolRecord[])
     { path: '/directory', priority: '0.9', freq: 'daily' },
     { path: '/updates', priority: '0.7', freq: 'weekly' },
     { path: '/developer', priority: '0.7', freq: 'weekly' },
+    { path: '/embed-code', priority: '0.75', freq: 'weekly' },
     { path: '/sitemap', priority: '0.7', freq: 'weekly' },
     { path: '/terms', priority: '0.4', freq: 'monthly' },
     { path: '/privacy', priority: '0.4', freq: 'monthly' },
@@ -390,6 +392,29 @@ function resolvePageMeta(
       ogType: 'website',
       jsonLd: [],
       ssrFallbackHtml: '<main><h1>Kenya Senior Schools Developer API</h1></main>',
+    };
+  }
+
+  if (cleanPath === '/embed-code') {
+    return {
+      title: 'Embed School Search Widget on WordPress & HTML Sites – Kenya Schools Finder',
+      description:
+        'Generate copy-paste iframe, HTML + JS, or WordPress shortcode snippets to embed the Kenya Senior Schools Finder on your website.',
+      canonicalPath: '/embed-code',
+      ogType: 'website',
+      jsonLd: [],
+      ssrFallbackHtml: '<main><h1>Embed Kenya Senior Schools Widget on WordPress & HTML Sites</h1></main>',
+    };
+  }
+
+  if (cleanPath === '/embed') {
+    return {
+      title: 'Kenya Schools Finder — Embedded Search Widget',
+      description: 'Embedded Kenya Senior Schools search widget by county and KNEC exam code.',
+      canonicalPath: '/embed',
+      ogType: 'website',
+      jsonLd: [],
+      ssrFallbackHtml: '<main><h1>Kenya Senior Schools Widget</h1></main>',
     };
   }
 

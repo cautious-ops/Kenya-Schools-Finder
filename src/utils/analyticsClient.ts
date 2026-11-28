@@ -60,3 +60,46 @@ export function trackSearchEvent(input: {
     keepalive: true,
   }).catch(() => {});
 }
+
+export function trackEmbedEvent(input: {
+  eventType: 'embed_load' | 'embed_search' | 'embed_click' | 'embed_snippet_copied';
+  host?: string;
+  pageUrl?: string;
+  platform?: 'wordpress' | 'html' | 'other' | 'embed';
+  county?: string;
+  query?: string;
+  knecCode?: string;
+  resultsCount?: number;
+  theme?: string;
+  siteTag?: string;
+}): void {
+  if (typeof window === 'undefined') return;
+  const payload = JSON.stringify({
+    type: input.eventType,
+    host: input.host?.trim() || '',
+    pageUrl: input.pageUrl?.trim() || '',
+    platform: input.platform || 'embed',
+    county: input.county?.trim() || '',
+    query: input.query?.trim() || '',
+    knecCode: input.knecCode?.trim() || '',
+    resultsCount: input.resultsCount ?? 0,
+    theme: input.theme || 'light',
+    siteTag: input.siteTag?.trim() || '',
+  });
+  try {
+    if (navigator.sendBeacon) {
+      const blob = new Blob([payload], { type: 'application/json' });
+      navigator.sendBeacon('/api/analytics/event', blob);
+      return;
+    }
+  } catch {
+    // fallback to fetch below
+  }
+  fetch('/api/analytics/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload,
+    keepalive: true,
+  }).catch(() => {});
+}
+

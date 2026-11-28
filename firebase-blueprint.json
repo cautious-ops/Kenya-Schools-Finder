@@ -416,6 +416,71 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "EmbedWidget": {
+      "title": "EmbedWidget",
+      "description": "Registered WordPress or HTML website embed configuration created by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "widgetId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "siteName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "siteDomain": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["wordpress", "html", "other"]
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark", "auto"]
+        },
+        "county": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "widgetId",
+        "ownerUid",
+        "siteName",
+        "siteDomain",
+        "platform",
+        "theme",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -460,6 +525,12 @@
         "$ref": "#/entities/ApiKeyHashLookup"
       },
       "description": "Zero-PII key hash lookup records synchronized atomically with apiKeys."
+    },
+    "/embedWidgets/{widgetId}": {
+      "schema": {
+        "$ref": "#/entities/EmbedWidget"
+      },
+      "description": "Registered WordPress and external HTML embed widget configurations."
     }
   }
 }

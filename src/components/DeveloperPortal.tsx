@@ -247,6 +247,16 @@ export const DeveloperPortal: React.FC<DeveloperPortalProps> = ({ user, onNaviga
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('/embed-code')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] text-xs font-semibold border border-emerald-700/40 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-300 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+              >
+                WP / HTML Embed Code
+              </button>
+            )}
+
             {isSuperAdmin && onNavigate && (
               <button
                 type="button"
@@ -261,10 +271,10 @@ export const DeveloperPortal: React.FC<DeveloperPortalProps> = ({ user, onNaviga
             <button
               type="button"
               onClick={() => signOut(auth)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] text-xs font-semibold border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] text-xs font-semibold border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-red-50 hover:text-red-700 hover:border-red-300 dark:hover:bg-red-950/50 dark:hover:text-red-300"
             >
               <LogOut className="w-4 h-4" />
-              Sign Out
+              Logout
             </button>
           </div>
         </div>

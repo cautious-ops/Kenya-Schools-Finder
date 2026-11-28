@@ -19,6 +19,9 @@ app.get('*', async (req, res) => {
   const template = fs.readFileSync(indexFile, 'utf8');
   const { schools } = await getMergedSchools();
   const html = injectSeoIntoHtml(template, req, schools);
+  if (req.path === '/embed') {
+    res.setHeader('Content-Security-Policy', 'frame-ancestors *');
+  }
   res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
 });
 

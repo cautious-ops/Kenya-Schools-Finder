@@ -108,3 +108,17 @@ export interface ManagedUserItem {
   organization?: string;
   createdAt?: unknown;
 }
+
+export interface EmbedWidgetItem {
+  widgetId: string;
+  ownerUid: string;
+  siteName: string;
+  siteDomain: string;
+  platform: 'wordpress' | 'html' | 'other';
+  theme: 'light' | 'dark' | 'auto';
+  county?: string;
+  status: 'active' | 'paused';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+

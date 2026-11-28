@@ -536,7 +536,7 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
                 <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                   Code <strong className="font-mono">{school.knecCode}</strong> is the national exam
                   registration code used for Senior School placement and candidate registration, while{' '}
-                  <strong className="font-mono">{school.uic}</strong> identifies the campus in
+                  <strong className="font-mono">{school.uic}</strong> identifies the school in
                   Ministry of Education records.
                 </p>
               </div>

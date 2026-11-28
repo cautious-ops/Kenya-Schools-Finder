@@ -5,7 +5,7 @@ export interface SearchEventRecord {
   query: string;
   county: string;
   resultsCount: number;
-  source: 'directory' | 'home' | 'api';
+  source: 'directory' | 'home' | 'api' | 'embed';
   timestamp: string;
 }
 
@@ -23,6 +23,32 @@ export interface ApiEventRecord {
   timestamp: string;
 }
 
+export interface EmbedEventRecord {
+  eventType: 'load' | 'search' | 'click' | 'snippet_copied';
+  host: string;
+  pageUrl: string;
+  platform: 'wordpress' | 'html' | 'other' | 'embed';
+  county: string;
+  query: string;
+  knecCode: string;
+  theme: string;
+  siteTag: string;
+  device: 'mobile' | 'desktop';
+  timestamp: string;
+}
+
+export interface EmbedSiteStat {
+  host: string;
+  loads: number;
+  searches: number;
+  clicks: number;
+  snippetCopies: number;
+  lastCounty: string;
+  lastTheme: string;
+  samplePageUrl: string;
+  lastSeenAt: string;
+}
+
 export interface AnalyticsSummary {
   startedAt: string;
   totalPageViews: number;
@@ -37,14 +63,20 @@ export interface AnalyticsSummary {
   totalApiRequests: number;
   totalRateLimitBlocks: number;
   totalAuthFailures: number;
+  totalEmbedLoads: number;
+  totalEmbedSearches: number;
+  totalEmbedClicks: number;
+  totalEmbedSites: number;
   topQueries: Array<{ query: string; count: number; lastResults: number }>;
   zeroResultQueries: Array<{ query: string; count: number; lastSeenAt: string }>;
   topCountiesSearched: Array<{ county: string; count: number }>;
   topSchoolsViewed: Array<{ knecCode: string; schoolName: string; county: string; views: number }>;
   topPages: Array<{ path: string; views: number }>;
+  embedSites: EmbedSiteStat[];
   recentSearches: SearchEventRecord[];
   recentVisitors: VisitorEventRecord[];
   recentApiEvents: ApiEventRecord[];
+  recentEmbedEvents: EmbedEventRecord[];
 }
 
 interface PersistedAnalyticsState {
@@ -54,6 +86,9 @@ interface PersistedAnalyticsState {
   totalApiRequests: number;
   totalRateLimitBlocks: number;
   totalAuthFailures: number;
+  totalEmbedLoads: number;
+  totalEmbedSearches: number;
+  totalEmbedClicks: number;
   deviceBreakdown: { mobile: number; desktop: number };
   visitorsFirstSeen: Record<string, string>;
   visitorsLastSeen: Record<string, string>;
@@ -62,13 +97,16 @@ interface PersistedAnalyticsState {
   countySearchCounts: Record<string, number>;
   schoolViews: Record<string, { knecCode: string; schoolName: string; county: string; views: number }>;
   pageCounts: Record<string, number>;
+  embedSites: Record<string, EmbedSiteStat>;
   recentSearches: SearchEventRecord[];
   recentVisitors: VisitorEventRecord[];
   recentApiEvents: ApiEventRecord[];
+  recentEmbedEvents: EmbedEventRecord[];
 }
 
 const MAX_RECENT = 60;
 const MAX_VISITOR_KEYS = 5000;
+const MAX_EMBED_SITES = 500;
 const ANALYTICS_FILE = path.resolve(process.cwd(), 'data', 'analytics.json');
 
 let state: PersistedAnalyticsState | null = null;
@@ -82,6 +120,9 @@ function createEmptyState(): PersistedAnalyticsState {
     totalApiRequests: 0,
     totalRateLimitBlocks: 0,
     totalAuthFailures: 0,
+    totalEmbedLoads: 0,
+    totalEmbedSearches: 0,
+    totalEmbedClicks: 0,
     deviceBreakdown: { mobile: 0, desktop: 0 },
     visitorsFirstSeen: {},
     visitorsLastSeen: {},
@@ -90,9 +131,11 @@ function createEmptyState(): PersistedAnalyticsState {
     countySearchCounts: {},
     schoolViews: {},
     pageCounts: {},
+    embedSites: {},
     recentSearches: [],
     recentVisitors: [],
     recentApiEvents: [],
+    recentEmbedEvents: [],
   };
 }
 
@@ -108,6 +151,8 @@ function getState(): PersistedAnalyticsState {
           mobile: parsed.deviceBreakdown?.mobile ?? 0,
           desktop: parsed.deviceBreakdown?.desktop ?? 0,
         },
+        embedSites: parsed.embedSites ?? {},
+        recentEmbedEvents: parsed.recentEmbedEvents ?? [],
       };
       return state;
     }
@@ -199,7 +244,7 @@ export function recordSearchEvent(input: {
   query: string;
   county: string;
   resultsCount: number;
-  source: 'directory' | 'home' | 'api';
+  source: 'directory' | 'home' | 'api' | 'embed';
 }) {
   const cleanQuery = (input.query || '').trim().slice(0, 120);
   const cleanCounty = (input.county || '').trim().toUpperCase().slice(0, 64);
@@ -262,6 +307,119 @@ export function recordApiEvent(input: {
   scheduleFlush();
 }
 
+function sanitizeHttpUrl(raw: string): string {
+  const trimmed = raw.trim().slice(0, 300);
+  if (!trimmed) return '';
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol === 'http:' || u.protocol === 'https:') {
+      return u.toString().slice(0, 300);
+    }
+  } catch {
+    // ignore invalid URLs
+  }
+  return '';
+}
+
+function sanitizeHost(rawHost: string, fallbackUrl: string): string {
+  const cleaned = rawHost
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .split('/')[0]
+    .split('?')[0]
+    .replace(/[^a-z0-9.:_-]/g, '')
+    .slice(0, 120);
+  if (cleaned) return cleaned;
+  const safeUrl = sanitizeHttpUrl(fallbackUrl);
+  if (safeUrl) {
+    try {
+      return new URL(safeUrl).host.toLowerCase().slice(0, 120);
+    } catch {
+      // ignore
+    }
+  }
+  return 'external-site';
+}
+
+export function recordEmbedEvent(input: {
+  eventType: 'load' | 'search' | 'click' | 'snippet_copied';
+  host: string;
+  pageUrl?: string;
+  platform?: 'wordpress' | 'html' | 'other' | 'embed';
+  county?: string;
+  query?: string;
+  knecCode?: string;
+  theme?: string;
+  siteTag?: string;
+  device: 'mobile' | 'desktop';
+}) {
+  const s = getState();
+  const now = new Date().toISOString();
+  const safePageUrl = sanitizeHttpUrl(input.pageUrl || '');
+  const cleanHost = sanitizeHost(input.host || input.siteTag || '', safePageUrl);
+  const cleanCounty = (input.county || '').trim().toUpperCase().slice(0, 64);
+  const cleanQuery = (input.query || '').trim().slice(0, 120);
+  const cleanKnec = (input.knecCode || '').trim().toUpperCase().slice(0, 24);
+  const cleanTheme = (input.theme || 'light').trim().toLowerCase().slice(0, 20);
+  const cleanSiteTag = (input.siteTag || '').trim().slice(0, 100);
+  const platform = input.platform || 'embed';
+
+  if (input.eventType === 'load') s.totalEmbedLoads += 1;
+  else if (input.eventType === 'search') s.totalEmbedSearches += 1;
+  else if (input.eventType === 'click') s.totalEmbedClicks += 1;
+
+  const existing = s.embedSites[cleanHost] || {
+    host: cleanHost,
+    loads: 0,
+    searches: 0,
+    clicks: 0,
+    snippetCopies: 0,
+    lastCounty: cleanCounty,
+    lastTheme: cleanTheme,
+    samplePageUrl: safePageUrl,
+    lastSeenAt: now,
+  };
+
+  if (input.eventType === 'load') existing.loads += 1;
+  else if (input.eventType === 'search') existing.searches += 1;
+  else if (input.eventType === 'click') existing.clicks += 1;
+  else if (input.eventType === 'snippet_copied') existing.snippetCopies += 1;
+
+  if (cleanCounty) existing.lastCounty = cleanCounty;
+  if (cleanTheme) existing.lastTheme = cleanTheme;
+  if (safePageUrl) existing.samplePageUrl = safePageUrl;
+  existing.lastSeenAt = now;
+
+  s.embedSites[cleanHost] = existing;
+
+  const siteKeys = Object.keys(s.embedSites);
+  if (siteKeys.length > MAX_EMBED_SITES) {
+    const oldest = siteKeys.sort((a, b) =>
+      s.embedSites[a].lastSeenAt.localeCompare(s.embedSites[b].lastSeenAt),
+    );
+    for (let i = 0; i < siteKeys.length - MAX_EMBED_SITES; i++) {
+      delete s.embedSites[oldest[i]];
+    }
+  }
+
+  s.recentEmbedEvents.unshift({
+    eventType: input.eventType,
+    host: cleanHost,
+    pageUrl: safePageUrl,
+    platform,
+    county: cleanCounty,
+    query: cleanQuery,
+    knecCode: cleanKnec,
+    theme: cleanTheme,
+    siteTag: cleanSiteTag,
+    device: input.device,
+    timestamp: now,
+  });
+  if (s.recentEmbedEvents.length > MAX_RECENT) s.recentEmbedEvents.length = MAX_RECENT;
+  scheduleFlush();
+}
+
 export function getAnalyticsSummary(): AnalyticsSummary {
   const s = getState();
   const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
@@ -300,6 +458,10 @@ export function getAnalyticsSummary(): AnalyticsSummary {
     .sort((a, b) => b.views - a.views)
     .slice(0, 12);
 
+  const embedSites = Object.values(s.embedSites)
+    .sort((a, b) => b.loads + b.searches + b.clicks - (a.loads + a.searches + a.clicks))
+    .slice(0, 30);
+
   return {
     startedAt: s.startedAt,
     totalPageViews: s.totalPageViews,
@@ -311,13 +473,19 @@ export function getAnalyticsSummary(): AnalyticsSummary {
     totalApiRequests: s.totalApiRequests,
     totalRateLimitBlocks: s.totalRateLimitBlocks,
     totalAuthFailures: s.totalAuthFailures,
+    totalEmbedLoads: s.totalEmbedLoads,
+    totalEmbedSearches: s.totalEmbedSearches,
+    totalEmbedClicks: s.totalEmbedClicks,
+    totalEmbedSites: Object.keys(s.embedSites).length,
     topQueries,
     zeroResultQueries,
     topCountiesSearched,
     topSchoolsViewed,
     topPages,
+    embedSites,
     recentSearches: s.recentSearches.slice(0, 30),
     recentVisitors: s.recentVisitors.slice(0, 30),
     recentApiEvents: s.recentApiEvents.slice(0, 25),
+    recentEmbedEvents: s.recentEmbedEvents.slice(0, 30),
   };
 }

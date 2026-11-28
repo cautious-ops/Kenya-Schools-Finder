@@ -308,6 +308,16 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
               >
                 Explore All Counties
               </a>
+              <a
+                href="/embed-code"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/embed-code');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] text-xs font-semibold border border-emerald-700/40 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 rounded-lg text-emerald-900 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+              >
+                Embed on WP / HTML
+              </a>
             </div>
           </div>
         </div>

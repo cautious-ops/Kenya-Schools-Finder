@@ -4,9 +4,10 @@ import {
   sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signOut,
   type User,
 } from 'firebase/auth';
-import { ChevronDown, ChevronUp, Info, Mail, ShieldCheck } from 'lucide-react';
+import { ChevronDown, ChevronUp, Info, LogOut, Mail, ShieldCheck } from 'lucide-react';
 import {
   auth,
   ensureUserProfileDocs,
@@ -165,6 +166,14 @@ export const AuthGatePanel: React.FC<AuthGatePanelProps> = ({
             className="px-3.5 py-2 min-h-[44px] text-xs font-semibold bg-white dark:bg-slate-900 border border-amber-400 dark:border-amber-700 text-amber-950 dark:text-amber-200 rounded-lg hover:bg-amber-100 dark:hover:bg-slate-800"
           >
             I Verified — Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => signOut(auth)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Logout
           </button>
         </div>
       </div>

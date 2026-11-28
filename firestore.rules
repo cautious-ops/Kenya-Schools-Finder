@@ -181,6 +181,27 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidEmbedWidget(data) {
+      return data.keys().hasAll([
+          'widgetId', 'ownerUid', 'siteName', 'siteDomain',
+          'platform', 'theme', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'widgetId', 'ownerUid', 'siteName', 'siteDomain',
+          'platform', 'theme', 'county', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.widgetId) &&
+        isValidId(data.ownerUid) &&
+        data.siteName is string && data.siteName.size() >= 2 && data.siteName.size() <= 100 &&
+        data.siteDomain is string && data.siteDomain.size() >= 3 && data.siteDomain.size() <= 160 &&
+        data.platform in ['wordpress', 'html', 'other'] &&
+        data.theme in ['light', 'dark', 'auto'] &&
+        (!('county' in data) || (data.county is string && data.county.size() <= 64)) &&
+        data.status in ['active', 'paused'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // =========================================================================
     // Collection Rules
     // =========================================================================
@@ -392,6 +413,37 @@ service cloud.firestore {
           )
         );
       allow delete: if isAdmin() && isValidSha256(keyHash);
+    }
+
+    match /embedWidgets/{widgetId} {
+      allow get: if isSignedIn() && isValidId(widgetId) &&
+        (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+        (resource.data.ownerUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerified() &&
+        isValidId(widgetId) &&
+        isValidEmbedWidget(incoming()) &&
+        incoming().widgetId == widgetId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(widgetId) &&
+        isValidEmbedWidget(incoming()) && (
+          isAdmin() || (
+            existing().ownerUid == request.auth.uid &&
+            incoming().widgetId == existing().widgetId &&
+            incoming().ownerUid == existing().ownerUid &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'siteName', 'siteDomain', 'platform', 'theme', 'county', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(widgetId) &&
+        (isAdmin() || (isVerified() && existing().ownerUid == request.auth.uid));
     }
   }
 }

@@ -55,13 +55,13 @@ export function describeAccommodation(accommodation: string): {
       return {
         label: 'Full Boarding',
         explanation:
-          'Students reside on campus in supervised school dormitories throughout the academic term.',
+          'Students reside at the school in supervised dormitories throughout the academic term.',
       };
     case 'HYBRID':
       return {
         label: 'Day & Boarding',
         explanation:
-          'Families may choose between daily commuting from home or residing in campus boarding facilities.',
+          'Families may choose between daily commuting from home or residing in school boarding facilities.',
       };
     default:
       return {
@@ -125,10 +125,12 @@ export function buildPlainSchoolNarrative(school: SchoolRecord): string {
   const accomInfo = describeAccommodation(school.accommodationType);
   const genderLabel = describeGender(school.gender).toLowerCase();
   const typeInfo = describeSchoolType(school.schoolType, school.disabilityType);
+  const accomLower = accomInfo.label.toLowerCase();
+  const accomDescriptor = accomLower.endsWith('school') ? accomLower : `${accomLower} school`;
 
   return `${name} is a ${
     school.schoolCategory.toUpperCase() === 'PUBLIC' ? 'public government' : 'registered'
-  } ${genderLabel} senior secondary school located in ${subCounty} Sub County, ${county} County (${region} Region). Classified as a ${clusterInfo.title}, it operates as a ${accomInfo.label.toLowerCase()} campus offering ${typeInfo.label.toLowerCase()}. Parents, students, and educators can reference exam registration code ${
+  } ${genderLabel} senior secondary school located in ${subCounty} Sub County, ${county} County (${region} Region). Classified as a ${clusterInfo.title}, it operates as a ${accomDescriptor} offering ${typeInfo.label.toLowerCase()}. Parents, students, and educators can reference exam registration code ${
     school.knecCode
   } for official school selection, transfers, and national assessment records.`;
 }

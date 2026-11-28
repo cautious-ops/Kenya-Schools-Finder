@@ -22,7 +22,9 @@ async function startServer() {
         req.path.startsWith('/api/') ||
         req.path.startsWith('/sitemaps/') ||
         req.path === '/sitemap.xml' ||
-        req.path === '/robots.txt'
+        req.path === '/robots.txt' ||
+        req.path === '/embed.js' ||
+        req.path === '/ads.txt'
       ) {
         next();
         return;
@@ -33,6 +35,9 @@ async function startServer() {
         const transformed = await vite.transformIndexHtml(req.originalUrl, template);
         const { schools } = await getMergedSchools();
         const html = injectSeoIntoHtml(transformed, req, schools);
+        if (req.path === '/embed') {
+          res.setHeader('Content-Security-Policy', 'frame-ancestors *');
+        }
         res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
       } catch (e) {
         vite.ssrFixStacktrace(e as Error);
@@ -65,6 +70,9 @@ async function startServer() {
       const template = fs.readFileSync(indexFile, 'utf8');
       const { schools } = await getMergedSchools();
       const html = injectSeoIntoHtml(template, req, schools);
+      if (req.path === '/embed') {
+        res.setHeader('Content-Security-Policy', 'frame-ancestors *');
+      }
       res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
     });
   }

@@ -20,6 +20,7 @@ import {
   detectDeviceFromUa,
   getAnalyticsSummary,
   recordApiEvent,
+  recordEmbedEvent,
   recordPageView,
   recordSchoolView,
   recordSearchEvent,
@@ -625,9 +626,130 @@ export function createApiApp() {
         resultsCount,
         source,
       });
+    } else if (
+      type === 'embed_load' ||
+      type === 'embed_search' ||
+      type === 'embed_click' ||
+      type === 'embed_snippet_copied'
+    ) {
+      const eventMap: Record<string, 'load' | 'search' | 'click' | 'snippet_copied'> = {
+        embed_load: 'load',
+        embed_search: 'search',
+        embed_click: 'click',
+        embed_snippet_copied: 'snippet_copied',
+      };
+      const queryStr = typeof body.query === 'string' ? body.query : '';
+      const countyStr = typeof body.county === 'string' ? body.county : '';
+      const hostStr =
+        (typeof body.host === 'string' && body.host.trim()) ||
+        (typeof body.siteTag === 'string' && body.siteTag.trim()) ||
+        (typeof req.headers.referer === 'string' ? req.headers.referer : '');
+      const pageUrl =
+        (typeof body.pageUrl === 'string' && body.pageUrl.trim()) ||
+        (typeof req.headers.referer === 'string' ? req.headers.referer : '');
+      const platform =
+        body.platform === 'wordpress' || body.platform === 'html' || body.platform === 'other'
+          ? body.platform
+          : 'embed';
+
+      recordEmbedEvent({
+        eventType: eventMap[type],
+        host: hostStr,
+        pageUrl,
+        platform,
+        county: countyStr,
+        query: queryStr,
+        knecCode: typeof body.knecCode === 'string' ? body.knecCode : '',
+        theme: typeof body.theme === 'string' ? body.theme : 'light',
+        siteTag: typeof body.siteTag === 'string' ? body.siteTag : '',
+        device,
+      });
+
+      if (type === 'embed_search' && (queryStr.trim() || countyStr.trim())) {
+        const resultsCount = Number.isFinite(Number(body.resultsCount)) ? Number(body.resultsCount) : 0;
+        recordSearchEvent({
+          query: queryStr,
+          county: countyStr,
+          resultsCount,
+          source: 'embed',
+        });
+      }
     }
 
     res.status(204).end();
+  });
+
+  app.get('/embed.js', (req, res) => {
+    const origin = getOrigin(req);
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(`(function () {
+  var BASE = ${JSON.stringify(origin)};
+  var scriptEl = document.currentScript;
+  if (scriptEl && scriptEl.src) {
+    try {
+      BASE = new URL(scriptEl.src).origin;
+    } catch (e) {}
+  }
+
+  function mountWidgets() {
+    var nodes = document.querySelectorAll('#kenya-schools-widget, [data-kenya-schools-widget]');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.getAttribute('data-ksf-mounted') === '1') continue;
+      el.setAttribute('data-ksf-mounted', '1');
+
+      var theme = (el.getAttribute('data-theme') || 'light').toLowerCase();
+      if (theme !== 'dark' && theme !== 'light' && theme !== 'auto') theme = 'light';
+
+      var county = (el.getAttribute('data-county') || '').trim().toUpperCase().slice(0, 64);
+      var limitRaw = parseInt(el.getAttribute('data-limit') || '8', 10);
+      var limit = isFinite(limitRaw) ? Math.min(20, Math.max(4, limitRaw)) : 8;
+
+      var heightRaw = parseInt(el.getAttribute('data-height') || '560', 10);
+      var height = isFinite(heightRaw) ? Math.min(1200, Math.max(360, heightRaw)) : 560;
+
+      var siteTag = (el.getAttribute('data-site') || '').trim().slice(0, 100);
+      var params = new URLSearchParams();
+      params.set('theme', theme);
+      params.set('limit', String(limit));
+      if (county) params.set('county', county);
+      if (siteTag) params.set('site', siteTag);
+      try {
+        if (window.location && window.location.hostname) {
+          params.set('embedHost', window.location.hostname);
+          params.set('embedUrl', window.location.href.slice(0, 300));
+        }
+      } catch (e) {}
+
+      var iframe = document.createElement('iframe');
+      iframe.src = BASE + '/embed?' + params.toString();
+      iframe.title = 'Kenya Senior Schools Finder';
+      iframe.width = '100%';
+      iframe.height = String(height);
+      iframe.loading = 'lazy';
+      iframe.style.width = '100%';
+      iframe.style.maxWidth = '100%';
+      iframe.style.height = height + 'px';
+      iframe.style.border = '1px solid #e2e8f0';
+      iframe.style.borderRadius = '14px';
+      iframe.style.display = 'block';
+      iframe.style.background = theme === 'dark' ? '#090d16' : '#f8f7f4';
+      iframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
+
+      while (el.firstChild) {
+        el.removeChild(el.firstChild);
+      }
+      el.appendChild(iframe);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountWidgets);
+  } else {
+    mountWidgets();
+  }
+})();`);
   });
 
   app.get('/api/admin/overview', async (req, res) => {

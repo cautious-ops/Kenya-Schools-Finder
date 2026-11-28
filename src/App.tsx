@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { BookOpen, Code2, Edit3, Home, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { BookOpen, Code2, Edit3, Home, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
 import {
   ADMIN_EMAIL,
   auth,
@@ -17,6 +17,8 @@ import {
 import { CountyPage } from './components/CountyPage';
 import { DeveloperPortal } from './components/DeveloperPortal';
 import { DirectoryView } from './components/DirectoryView';
+import { EmbedCodePage } from './components/EmbedCodePage';
+import { EmbedWidget } from './components/EmbedWidget';
 import { HomePage } from './components/HomePage';
 import { LegalPage } from './components/LegalPages';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -147,6 +149,7 @@ export default function App() {
   // Client-side <title> & canonical synchronization on route navigation
   useEffect(() => {
     const path = route.pathname;
+    if (path === '/embed') return;
     let nextTitle = 'Kenya Senior Schools Directory – Official School Guide & Exam Codes';
     if (path === '/directory') {
       nextTitle = 'Find Senior Schools in Kenya by County & Exam Code';
@@ -154,6 +157,8 @@ export default function App() {
       nextTitle = 'Suggest a School Update – Kenya Senior Schools Directory';
     } else if (path === '/developer') {
       nextTitle = 'Developer API & Keys – Kenya Senior Schools Directory';
+    } else if (path === '/embed-code') {
+      nextTitle = 'Embed School Widget on WordPress & HTML Sites – Kenya Schools Finder';
     } else if (path === '/admin') {
       nextTitle = 'Super Admin Console – Kenya Senior Schools Directory';
     } else if (path === '/sitemap') {
@@ -186,6 +191,17 @@ export default function App() {
     user && user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase(),
   );
 
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+      if (route.pathname === '/admin') {
+        navigate('/');
+      }
+    } catch {
+      // ignore signOut failure
+    }
+  };
+
   const handleOpenUpdateForSchool = (school: SchoolRecord) => {
     setSelectedSchool(null);
     setUpdatePrefillSchool(school);
@@ -193,6 +209,17 @@ export default function App() {
   };
 
   const pathname = route.pathname;
+
+  if (pathname === '/embed') {
+    return (
+      <EmbedWidget
+        meta={meta}
+        overridesMap={overridesMap}
+        searchQueryString={route.search}
+      />
+    );
+  }
+
   const searchParams = new URLSearchParams(route.search);
   const schoolMatch = pathname.match(/^\/school\/([^/]+)(?:\/([^/]+))?$/i);
   const countyMatch = pathname.match(/^\/county\/([^/]+)$/i);
@@ -247,6 +274,9 @@ export default function App() {
     }
     if (pathname === '/developer') {
       return <DeveloperPortal user={user} onNavigate={navigate} />;
+    }
+    if (pathname === '/embed-code') {
+      return <EmbedCodePage meta={meta} user={user} onNavigate={navigate} />;
     }
     if (pathname === '/admin') {
       return <SuperAdminPanel user={user} onNavigate={navigate} />;
@@ -377,7 +407,7 @@ export default function App() {
             )}
           </nav>
 
-          {/* Zone 3: Install App + Theme Toggle + Primary Account Action */}
+          {/* Zone 3: Install App + Theme Toggle + Primary Account Action + Logout */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <PWAInstallButton />
 
@@ -394,10 +424,23 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigate(isAdmin ? '/admin' : '/developer')}
-              className="px-3 sm:px-4 py-2 min-h-[38px] text-xs font-semibold bg-emerald-900 text-white rounded-lg hover:bg-emerald-950 transition-colors whitespace-nowrap shrink-0"
+              className="px-2.5 sm:px-3.5 py-2 min-h-[38px] text-xs font-semibold bg-emerald-900 text-white rounded-lg hover:bg-emerald-950 transition-colors whitespace-nowrap shrink-0"
             >
               {isAdmin ? 'Super Admin' : user ? user.displayName?.split(' ')[0] || 'Account' : 'Sign In'}
             </button>
+
+            {user && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Log out"
+                title="Logout"
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 min-h-[38px] text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 rounded-lg hover:bg-red-50 hover:text-red-700 hover:border-red-300 dark:hover:bg-red-950/50 dark:hover:text-red-300 dark:hover:border-red-800 transition-colors whitespace-nowrap shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Logout</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -436,6 +479,16 @@ export default function App() {
               className="hover:text-slate-900 dark:hover:text-slate-100 hover:underline whitespace-nowrap"
             >
               Directory
+            </a>
+            <a
+              href="/embed-code"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/embed-code');
+              }}
+              className="hover:text-slate-900 dark:hover:text-slate-100 hover:underline whitespace-nowrap"
+            >
+              Embed Widget
             </a>
             <a
               href="/sitemap"
