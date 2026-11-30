@@ -17,6 +17,7 @@ export interface SchoolRecord {
   disabilityType: string;
   accommodationType: AccommodationType | string;
   gender: SchoolGender | string;
+  revision?: number;
   updatedAt?: string;
   isOverride?: boolean;
 }

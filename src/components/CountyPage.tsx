@@ -207,7 +207,7 @@ export const CountyPage: React.FC<CountyPageProps> = ({
             >
               <div className="min-w-0 space-y-1">
                 <div className="text-xs font-mono text-emerald-800 dark:text-emerald-400 tabular-nums">
-                  Exam Code {s.knecCode} · Cluster {s.cluster}
+                  KNEC Code {s.knecCode} · Cluster {s.cluster}
                 </div>
                 <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {toTitleCase(s.schoolName)}

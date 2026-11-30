@@ -186,8 +186,8 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
               Senior Schools in Kenya Directory
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-              Look up any senior secondary school by name, exam code, or county in clear, simple
-              language.
+              Look up any senior secondary school by name, KNEC code (with or without leading zeros),
+              or county in clear, simple language.
             </p>
           </div>
 
@@ -234,8 +234,8 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search school name or exam code (e.g. Bura Girls or 01100004)..."
-              aria-label="Search schools by name or exam code"
+              placeholder="Search school name or KNEC code (e.g. Bura Girls or 01100004)..."
+              aria-label="Search schools by name or KNEC code"
               className="w-full pl-10 pr-3 py-2.5 min-h-[44px] text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700/20 focus:border-emerald-800 dark:focus:border-emerald-500"
             />
           </div>
@@ -467,7 +467,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
                   className="flex-1 min-w-0 text-left space-y-1"
                 >
                   <div className="flex items-center gap-2 text-xs font-mono text-emerald-800 dark:text-emerald-400 tabular-nums">
-                    <span className="font-semibold">Exam Code {school.knecCode}</span>
+                    <span className="font-semibold">KNEC Code {school.knecCode}</span>
                     {school.isOverride && (
                       <>
                         <span className="text-slate-300 dark:text-slate-700">·</span>
@@ -508,7 +508,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#F8F7F4] dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <th className="py-3 px-4">Exam Code</th>
+                <th className="py-3 px-4">KNEC Code</th>
                 <th className="py-3 px-4">School Name</th>
                 <th className="py-3 px-4">County & Area</th>
                 <th className="py-3 px-4">Placement Tier</th>

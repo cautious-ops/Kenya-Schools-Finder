@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Check, Copy, Edit3, Save, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type { SchoolRecord } from '../types';
 import {
   buildPlainSchoolNarrative,
@@ -9,6 +9,7 @@ import {
   describeCluster,
   describeGender,
   describeSchoolType,
+  KNEC_CODE_GUIDE,
   toTitleCase,
 } from '../utils/schoolLanguage';
 import { getSchoolPath } from '../utils/slugs';
@@ -69,7 +70,8 @@ export const SchoolDetailDrawer: React.FC<SchoolDetailDrawerProps> = ({
 
     const path = `schoolOverrides/${school.knecCode}`;
     try {
-      await setDoc(doc(db, 'schoolOverrides', school.knecCode), {
+      const nextRevision = Math.max(1, (school.revision ?? 0) + 1);
+      const updatedFields = {
         knecCode: school.knecCode,
         uic: draft.uic.trim().toUpperCase().slice(0, 20),
         schoolName: draft.schoolName.trim().slice(0, 200),
@@ -86,10 +88,27 @@ export const SchoolDetailDrawer: React.FC<SchoolDetailDrawerProps> = ({
           ? draft.accommodationType
           : 'DAY',
         gender: ['BOYS', 'GIRLS', 'MIXED'].includes(draft.gender) ? draft.gender : 'MIXED',
-        revision: 1,
+        revision: nextRevision,
+      };
+
+      await setDoc(doc(db, 'schoolOverrides', school.knecCode), {
+        ...updatedFields,
         updatedByUid: adminUid,
         updatedAt: serverTimestamp(),
       });
+
+      const idToken = await auth.currentUser?.getIdToken().catch(() => '');
+      if (idToken) {
+        await fetch('/api/admin/persist-school', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify(updatedFields),
+        }).catch(() => {});
+      }
+
       await fetch('/api/sync/refresh', { method: 'POST' }).catch(() => {});
       setEditing(false);
     } catch (err) {
@@ -114,7 +133,7 @@ export const SchoolDetailDrawer: React.FC<SchoolDetailDrawerProps> = ({
         <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-5 py-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs font-mono text-emerald-800 dark:text-emerald-400 tracking-wide">
-              <span className="tabular-nums font-semibold">Exam Code {school.knecCode}</span>
+              <span className="tabular-nums font-semibold">KNEC Code {school.knecCode}</span>
               <span className="text-slate-300 dark:text-slate-700">·</span>
               <span className="tabular-nums">School ID {school.uic}</span>
               {school.isOverride && (
@@ -167,12 +186,12 @@ export const SchoolDetailDrawer: React.FC<SchoolDetailDrawerProps> = ({
                   {copied ? (
                     <>
                       <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                      Copied Exam Code
+                      Copied KNEC Code
                     </>
                   ) : (
                     <>
                       <Copy className="w-4 h-4 text-slate-500" />
-                      Copy Code {school.knecCode}
+                      Copy KNEC Code {school.knecCode}
                     </>
                   )}
                 </button>
@@ -217,7 +236,7 @@ export const SchoolDetailDrawer: React.FC<SchoolDetailDrawerProps> = ({
                   </dd>
                 </div>
                 <div className="grid grid-cols-3 px-4 py-3">
-                  <dt className="text-slate-500 dark:text-slate-400 font-medium">Exam Code</dt>
+                  <dt className="text-slate-500 dark:text-slate-400 font-medium">KNEC Code</dt>
                   <dd className="col-span-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
                     {school.knecCode}
                   </dd>
@@ -257,6 +276,16 @@ export const SchoolDetailDrawer: React.FC<SchoolDetailDrawerProps> = ({
                   <dd className="col-span-2 text-slate-900 dark:text-slate-100">{genderLabel}</dd>
                 </div>
               </dl>
+
+              <div className="p-3.5 rounded-xl bg-[#F8F7F4] dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1 text-xs">
+                <div className="font-semibold text-emerald-900 dark:text-emerald-400">
+                  What is KNEC Code {school.knecCode}?
+                </div>
+                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {KNEC_CODE_GUIDE.shortDefinition} Used for Senior School placement selection,
+                  candidate registration, results lookup, and transfers.
+                </p>
+              </div>
             </>
           ) : (
             <form onSubmit={handleAdminSave} className="space-y-4">

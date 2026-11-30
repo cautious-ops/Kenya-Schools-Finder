@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2, Edit3, Landmark, Search } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, CheckCircle2, Edit3, Landmark, Search } from 'lucide-react';
 import type { DirectoryMeta, SchoolRecord } from '../types';
-import { describeAccommodation, describeGender, toTitleCase } from '../utils/schoolLanguage';
+import {
+  describeAccommodation,
+  describeGender,
+  KNEC_CODE_GUIDE,
+  toTitleCase,
+} from '../utils/schoolLanguage';
 import { getCountyPath, getSchoolPath } from '../utils/slugs';
 import { AdUnit } from './AdUnit';
 
@@ -56,7 +61,7 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
                 Find Every Senior School in Kenya in Seconds.
               </h1>
               <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-                Search by school name, exam code, or county to read clear, everyday profiles of
+                Search by school name, KNEC code, or county to read clear, everyday profiles of
                 senior secondary schools across all 47 Kenyan counties — including boarding setup,
                 admission group, and school placement tier.
               </p>
@@ -70,8 +75,8 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
                     type="search"
                     value={heroQuery}
                     onChange={(e) => setHeroQuery(e.target.value)}
-                    placeholder="Enter school name or exam code..."
-                    aria-label="Search schools by name or exam code"
+                    placeholder="Enter school name or KNEC code (e.g. 01100004)..."
+                    aria-label="Search schools by name or KNEC code"
                     className="w-full pl-10 pr-3 py-3 min-h-[46px] text-sm bg-[#F8F7F4] dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-700/20 focus:border-emerald-800"
                   />
                 </div>
@@ -187,7 +192,7 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
               </h2>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
                 Every school has its own dedicated page with a plain-English summary of location,
-                boarding options, and exam code.
+                boarding options, and official KNEC code.
               </p>
             </div>
             <a
@@ -226,7 +231,7 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0 space-y-1">
                         <div className="text-xs font-mono text-emerald-800 dark:text-emerald-400 tabular-nums">
-                          Exam Code {school.knecCode} · {describeAccommodation(school.accommodationType).label}
+                          KNEC Code {school.knecCode} · {describeAccommodation(school.accommodationType).label}
                         </div>
                         <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                           {toTitleCase(school.schoolName)}
@@ -254,8 +259,9 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 mt-0.5 shrink-0" />
                 <span>
-                  <strong className="text-slate-900 dark:text-slate-100">Official Exam Code:</strong>{' '}
-                  Complete 8-digit or 9-digit KNEC registration numbers with leading zeros preserved.
+                  <strong className="text-slate-900 dark:text-slate-100">Official KNEC Code:</strong>{' '}
+                  Complete 8-digit or 9-digit Kenya National Examinations Council centre codes with
+                  leading zeros preserved.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
@@ -281,9 +287,9 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
                 Clear Information for Families, Teachers & Schools
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Whether you are choosing a Senior School placement, confirming an exam code, or
-                checking day versus boarding options in your home county, every school page explains
-                the facts in plain everyday language and stays fast on mobile data.
+                Whether you are choosing a Senior School placement, confirming a school&apos;s KNEC code,
+                or checking day versus boarding options in your home county, every school page
+                explains the facts in plain everyday language and stays fast on mobile data.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -320,6 +326,40 @@ export const HomePage: React.FC<HomePageProps> = ({ meta, overridesMap, onNaviga
               </a>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* What Is a KNEC Code & How Is It Used */}
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-8 space-y-5">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <BookOpenCheck className="w-5 h-5" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50">
+              What Is a KNEC Code &amp; How Is It Used?
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-3xl">
+              {KNEC_CODE_GUIDE.shortDefinition}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {KNEC_CODE_GUIDE.usagePoints.map((pt, idx) => (
+            <div
+              key={pt.title}
+              className="p-4 bg-[#F8F7F4] dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl space-y-1.5"
+            >
+              <div className="text-xs font-mono uppercase tracking-wider text-emerald-800 dark:text-emerald-400 font-semibold">
+                0{idx + 1} · How It Is Used
+              </div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{pt.title}</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                {pt.detail}
+              </p>
+            </div>
+          ))}
         </div>
       </section>
 

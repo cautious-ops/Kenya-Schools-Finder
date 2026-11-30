@@ -124,7 +124,7 @@ export const SitemapPage: React.FC<SitemapPageProps> = ({ meta, onNavigate }) =>
               type="text"
               value={knecLookup}
               onChange={(e) => setKnecLookup(e.target.value)}
-              placeholder="Jump to a school page by exam code (e.g. 01100004) or name"
+              placeholder="Jump to a school page by KNEC code (e.g. 01100004) or school name"
               className="w-full pl-9 pr-3 py-2.5 min-h-[44px] text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-lg"
             />
           </div>
@@ -136,6 +136,10 @@ export const SitemapPage: React.FC<SitemapPageProps> = ({ meta, onNavigate }) =>
             {finding ? 'Finding...' : 'Open School Page'}
           </button>
         </form>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Search any Senior School by name or enter its unique KNEC code (with or without leading zeros)
+          used for placement, assessment registration, and results checking.
+        </p>
         {lookupError && <p className="text-xs text-red-700 dark:text-red-400">{lookupError}</p>}
       </div>
 
@@ -367,7 +371,7 @@ export const SitemapPage: React.FC<SitemapPageProps> = ({ meta, onNavigate }) =>
                     {toTitleCase(s.schoolName)}
                   </span>
                   <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
-                    Code {s.knecCode} · {toTitleCase(s.county)}
+                    KNEC Code {s.knecCode} · {toTitleCase(s.county)}
                   </span>
                 </a>
               );

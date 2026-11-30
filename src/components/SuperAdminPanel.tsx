@@ -7,6 +7,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
@@ -29,7 +30,13 @@ import {
   Users,
 } from 'lucide-react';
 import { ADMIN_EMAIL, auth, db, handleFirestoreError, OperationType } from '../firebase';
-import type { ApiKeyItem, EmbedWidgetItem, ManagedUserItem, UpdateRequestItem } from '../types';
+import type {
+  ApiKeyItem,
+  EmbedWidgetItem,
+  ManagedUserItem,
+  SchoolRecord,
+  UpdateRequestItem,
+} from '../types';
 import { toTitleCase } from '../utils/schoolLanguage';
 import { getSchoolPath } from '../utils/slugs';
 
@@ -110,9 +117,13 @@ interface AdminAnalyticsOverview {
     county: string;
     fieldToUpdate: string;
     proposedValue: string;
+    reason?: string;
     contactName: string;
     contactEmail: string;
     submittedAt: string;
+    status?: 'queued' | 'approved' | 'rejected';
+    resolvedAt?: string;
+    reviewerNote?: string;
   }>;
 }
 
@@ -673,7 +684,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({ user, onNaviga
                           {toTitleCase(s.schoolName)}
                         </div>
                         <div className="text-slate-500 dark:text-slate-400 font-mono">
-                          Code {s.knecCode} · {toTitleCase(s.county)}
+                          KNEC Code {s.knecCode} · {toTitleCase(s.county)}
                         </div>
                       </div>
                       <span className="font-mono font-bold text-emerald-800 dark:text-emerald-400 tabular-nums shrink-0">
@@ -1226,24 +1237,161 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({ user, onNaviga
                 </p>
               ) : (
                 <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden text-xs">
-                  {guestTickets.map((t) => (
-                    <div key={t.ticketId} className="p-3 space-y-1">
-                      <div className="flex items-center justify-between font-mono text-emerald-800 dark:text-emerald-400">
-                        <span>
-                          {t.ticketId} · Code {t.knecCode}
-                        </span>
-                        <span className="text-slate-500 dark:text-slate-400">
-                          {formatTimeAgo(t.submittedAt)}
-                        </span>
+                  {guestTickets.map((t) => {
+                    const status = t.status || 'queued';
+                    const resolveTicket = async (decision: 'approved' | 'rejected') => {
+                      if (!user || !isSuperAdmin) return;
+                      setBusyId(t.ticketId);
+                      setFeedback('');
+                      try {
+                        const token = await user.getIdToken();
+                        if (decision === 'approved') {
+                          let base: SchoolRecord | null = null;
+                          try {
+                            const r = await fetch(`/api/schools/${encodeURIComponent(t.knecCode)}`);
+                            if (r.ok) {
+                              const j = (await r.json()) as { data: SchoolRecord };
+                              base = j.data;
+                            }
+                          } catch {
+                            // fallback below
+                          }
+                          const nextRevision = Math.max(1, (base?.revision ?? 0) + 1);
+                          const persistFields: Record<string, unknown> = {
+                            knecCode: base?.knecCode || t.knecCode,
+                            uic: base?.uic || 'PENDING',
+                            schoolName: base?.schoolName || t.schoolName,
+                            region: base?.region || 'KENYA',
+                            county: base?.county || t.county,
+                            subCounty: base?.subCounty || t.county,
+                            cluster:
+                              base?.cluster && ['C1', 'C2', 'C3', 'C4'].includes(base.cluster)
+                                ? base.cluster
+                                : 'C4',
+                            schoolCategory: base?.schoolCategory || 'PUBLIC',
+                            schoolType:
+                              base?.schoolType &&
+                              ['REGULAR', 'SNE', 'INTEGRATED'].includes(base.schoolType)
+                                ? base.schoolType
+                                : 'REGULAR',
+                            disabilityType: base?.disabilityType || 'NONE',
+                            accommodationType:
+                              base?.accommodationType &&
+                              ['BOARDING', 'DAY', 'HYBRID'].includes(base.accommodationType)
+                                ? base.accommodationType
+                                : 'DAY',
+                            gender:
+                              base?.gender && ['BOYS', 'GIRLS', 'MIXED'].includes(base.gender)
+                                ? base.gender
+                                : 'MIXED',
+                            revision: nextRevision,
+                          };
+                          if (t.fieldToUpdate !== 'other' && t.fieldToUpdate in persistFields) {
+                            persistFields[t.fieldToUpdate] =
+                              t.fieldToUpdate === 'schoolName'
+                                ? t.proposedValue.trim().slice(0, 200)
+                                : t.proposedValue.trim().toUpperCase().slice(0, 80);
+                          }
+                          await setDoc(doc(db, 'schoolOverrides', String(persistFields.knecCode)), {
+                            ...persistFields,
+                            updatedByUid: user.uid,
+                            updatedAt: serverTimestamp(),
+                          });
+                          await fetch('/api/admin/persist-school', {
+                            method: 'POST',
+                            headers: {
+                              'Content-Type': 'application/json',
+                              Authorization: `Bearer ${token}`,
+                            },
+                            body: JSON.stringify(persistFields),
+                          });
+                        }
+
+                        await fetch(`/api/admin/guest-updates/${encodeURIComponent(t.ticketId)}/resolve`, {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            Authorization: `Bearer ${token}`,
+                          },
+                          body: JSON.stringify({
+                            status: decision,
+                            reviewerNote:
+                              decision === 'approved'
+                                ? 'Approved and permanently published.'
+                                : 'Rejected by administrator.',
+                          }),
+                        });
+                        await fetch('/api/sync/refresh', { method: 'POST' }).catch(() => {});
+                        await fetchOverview();
+                        setFeedback(
+                          decision === 'approved'
+                            ? `Approved ticket ${t.ticketId} and permanently saved KNEC Code ${t.knecCode}.`
+                            : `Marked ticket ${t.ticketId} as rejected.`,
+                        );
+                      } catch (err) {
+                        setFeedback(
+                          err instanceof Error ? err.message : 'Unable to resolve update ticket.',
+                        );
+                      } finally {
+                        setBusyId(null);
+                      }
+                    };
+
+                    return (
+                      <div key={t.ticketId} className="p-3 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 font-mono text-emerald-800 dark:text-emerald-400">
+                          <span>
+                            {t.ticketId} · KNEC Code {t.knecCode}
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded border ${
+                                status === 'approved'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                                  : status === 'rejected'
+                                    ? 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800'
+                                    : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                              }`}
+                            >
+                              {status}
+                            </span>
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {formatTimeAgo(t.submittedAt)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                          {toTitleCase(t.schoolName)} — {t.fieldToUpdate}: {t.proposedValue}
+                        </div>
+                        {t.reason && (
+                          <div className="text-slate-600 dark:text-slate-300">{t.reason}</div>
+                        )}
+                        <div className="text-slate-500 dark:text-slate-400">
+                          {t.contactName} ({t.contactEmail})
+                        </div>
+                        {status === 'queued' && (
+                          <div className="flex gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={busyId === t.ticketId}
+                              onClick={() => resolveTicket('approved')}
+                              className="px-3 py-1.5 text-[11px] font-semibold bg-emerald-800 text-white rounded-md hover:bg-emerald-900 disabled:opacity-50"
+                            >
+                              Approve &amp; Save Permanently
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === t.ticketId}
+                              onClick={() => resolveTicket('rejected')}
+                              className="px-3 py-1.5 text-[11px] font-semibold border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 rounded-md hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
                       </div>
-                      <div className="font-semibold text-slate-900 dark:text-slate-100">
-                        {toTitleCase(t.schoolName)} — {t.fieldToUpdate}: {t.proposedValue}
-                      </div>
-                      <div className="text-slate-500 dark:text-slate-400">
-                        {t.contactName} ({t.contactEmail})
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

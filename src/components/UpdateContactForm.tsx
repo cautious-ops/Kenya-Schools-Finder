@@ -103,12 +103,12 @@ export const UpdateContactForm: React.FC<UpdateContactFormProps> = ({
   const handleKnecLookup = async () => {
     const code = knecCode.trim();
     if (code.length < 4) return;
-    setLookupStatus('Checking exam code...');
+    setLookupStatus('Checking KNEC code...');
     try {
       const res = await fetch(`/api/schools/${encodeURIComponent(code)}`);
       if (!res.ok) {
         setLookupResult(null);
-        setLookupStatus(`Exam code ${code} was not found in the directory.`);
+        setLookupStatus(`KNEC code ${code} was not found in the directory.`);
         return;
       }
       const json = (await res.json()) as { data: SchoolRecord };
@@ -213,8 +213,9 @@ export const UpdateContactForm: React.FC<UpdateContactFormProps> = ({
           // fallback below
         }
 
-        const updated: Record<string, unknown> = {
-          knecCode: item.knecCode,
+        const nextRevision = Math.max(1, (base?.revision ?? 0) + 1);
+        const persistFields = {
+          knecCode: base?.knecCode || item.knecCode,
           uic: base?.uic || 'PENDING',
           schoolName: base?.schoolName || item.schoolName,
           region: base?.region || 'KENYA',
@@ -236,27 +237,43 @@ export const UpdateContactForm: React.FC<UpdateContactFormProps> = ({
             base?.gender && ['BOYS', 'GIRLS', 'MIXED'].includes(base.gender)
               ? base.gender
               : 'MIXED',
-          revision: 1,
-          updatedByUid: user.uid,
-          updatedAt: serverTimestamp(),
+          revision: nextRevision,
         };
 
-        if (item.fieldToUpdate !== 'other' && item.fieldToUpdate in updated) {
+        if (item.fieldToUpdate !== 'other' && item.fieldToUpdate in persistFields) {
           const val =
             item.fieldToUpdate === 'schoolName'
               ? item.proposedValue.trim().slice(0, 200)
               : item.proposedValue.trim().toUpperCase().slice(0, 80);
-          updated[item.fieldToUpdate] = val;
+          (persistFields as Record<string, unknown>)[item.fieldToUpdate] = val;
         }
 
+        const updated: Record<string, unknown> = {
+          ...persistFields,
+          updatedByUid: user.uid,
+          updatedAt: serverTimestamp(),
+        };
+
         const batch = writeBatch(db);
-        batch.set(doc(db, 'schoolOverrides', item.knecCode), updated);
+        batch.set(doc(db, 'schoolOverrides', persistFields.knecCode), updated);
         batch.update(reqRef, {
           status: 'approved',
-          reviewerNote: 'Approved and published to directory.',
+          reviewerNote: 'Approved and permanently published to directory.',
           updatedAt: serverTimestamp(),
         });
         await batch.commit();
+
+        const idToken = await user.getIdToken().catch(() => '');
+        if (idToken) {
+          await fetch('/api/admin/persist-school', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify(persistFields),
+          }).catch(() => {});
+        }
         await fetch('/api/sync/refresh', { method: 'POST' }).catch(() => {});
       }
     } catch (err) {
@@ -275,8 +292,8 @@ export const UpdateContactForm: React.FC<UpdateContactFormProps> = ({
             Suggest a School Record Correction
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Notice an outdated school name, boarding setup, or exam code? Send a correction below and
-            our team will review and publish updates across the directory.
+            Notice an outdated school name, boarding setup, or KNEC code? Send a correction below and
+            our team will review and permanently publish verified updates across the directory.
           </p>
         </div>
 
@@ -310,7 +327,7 @@ export const UpdateContactForm: React.FC<UpdateContactFormProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
             <div className="sm:col-span-5">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                KNEC Exam Code *
+                KNEC Code *
               </label>
               <div className="flex gap-2">
                 <input
@@ -326,12 +343,15 @@ export const UpdateContactForm: React.FC<UpdateContactFormProps> = ({
                 <button
                   type="button"
                   onClick={handleKnecLookup}
-                  title="Look up exam code"
+                  title="Look up KNEC code"
                   className="min-h-[44px] min-w-[44px] flex items-center justify-center border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0"
                 >
                   <Search className="w-4 h-4" />
                 </button>
               </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Enter the 8- or 9-digit KNEC centre code (with or without leading zeros).
+              </p>
               {lookupStatus && (
                 <p
                   className={`text-[11px] mt-1 ${
@@ -521,7 +541,7 @@ export const UpdateContactForm: React.FC<UpdateContactFormProps> = ({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-mono font-semibold text-emerald-900 dark:text-emerald-400 tabular-nums">
-                      Code {item.knecCode} · {toTitleCase(item.county)}
+                      KNEC Code {item.knecCode} · {toTitleCase(item.county)}
                     </div>
                     <div className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
                       {toTitleCase(item.schoolName)}

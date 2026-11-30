@@ -15,7 +15,7 @@ import {
   Share2,
   Users,
 } from 'lucide-react';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type { SchoolRecord } from '../types';
 import {
   buildPlainSchoolNarrative,
@@ -23,6 +23,7 @@ import {
   describeCluster,
   describeGender,
   describeSchoolType,
+  KNEC_CODE_GUIDE,
   toTitleCase,
 } from '../utils/schoolLanguage';
 import { getCountyPath, getSchoolPath } from '../utils/slugs';
@@ -64,7 +65,7 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
 
     fetch(`/api/schools/${encodeURIComponent(knecCode)}`)
       .then(async (res) => {
-        if (!res.ok) throw new Error(`School with exam code "${knecCode}" was not found.`);
+        if (!res.ok) throw new Error(`School with KNEC code "${knecCode}" was not found.`);
         return res.json() as Promise<{ data: SchoolRecord; related?: SchoolRecord[] }>;
       })
       .then((json) => {
@@ -156,7 +157,9 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
     if (!isAdmin || !adminUid) return;
     setSaving(true);
     try {
-      await setDoc(doc(db, 'schoolOverrides', school.knecCode), {
+      const existingRev = overridesMap[school.knecCode]?.revision ?? school.revision ?? 0;
+      const nextRevision = Math.max(1, existingRev + 1);
+      const updatedFields = {
         knecCode: school.knecCode,
         uic: draft.uic.trim().toUpperCase().slice(0, 20),
         schoolName: draft.schoolName.trim().slice(0, 200),
@@ -173,11 +176,36 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
           ? draft.accommodationType
           : 'DAY',
         gender: ['BOYS', 'GIRLS', 'MIXED'].includes(draft.gender) ? draft.gender : 'MIXED',
-        revision: 1,
+        revision: nextRevision,
+      };
+
+      await setDoc(doc(db, 'schoolOverrides', school.knecCode), {
+        ...updatedFields,
         updatedByUid: adminUid,
         updatedAt: serverTimestamp(),
       });
+
+      const idToken = await auth.currentUser?.getIdToken().catch(() => '');
+      if (idToken) {
+        await fetch('/api/admin/persist-school', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify(updatedFields),
+        }).catch(() => {});
+      }
+
       await fetch('/api/sync/refresh', { method: 'POST' }).catch(() => {});
+      const refreshed: SchoolRecord = {
+        ...school,
+        ...updatedFields,
+        isOverride: true,
+        updatedAt: new Date().toISOString(),
+      };
+      setSchool(refreshed);
+      setDraft(refreshed);
       setEditing(false);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `schoolOverrides/${school.knecCode}`);
@@ -260,12 +288,12 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
                   {copiedCode ? (
                     <>
                       <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                      Copied Exam Code
+                      Copied KNEC Code
                     </>
                   ) : (
                     <>
                       <Copy className="w-4 h-4 text-slate-500" />
-                      Exam Code {school.knecCode}
+                      KNEC Code {school.knecCode}
                     </>
                   )}
                 </button>
@@ -309,8 +337,8 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
               className="lg:col-span-4 group block rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white p-2.5 hover:border-emerald-700 dark:hover:border-emerald-500 transition-colors"
             >
               <img
-                src="/assets/aistudio/6e6d2e3a-4602-4cd3-81cb-4d37a82508dc_e581d560.png"
-                alt={`Kenya Schools Finder — ${prettyName} (${school.knecCode})`}
+                src="/assets/aistudio/Kenya_Schools_Finder_Promotional_Ad_f850153a.png"
+                alt={`Kenya Schools Finder — ${prettyName} (KNEC Code ${school.knecCode})`}
                 className="w-full aspect-[3/2] object-contain rounded-lg"
               />
               <div className="pt-2 px-1 flex items-center justify-between text-[11px] font-semibold text-slate-700 group-hover:text-emerald-800">
@@ -366,7 +394,7 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
               <div className="bg-[#F8F7F4] dark:bg-slate-950 p-4 space-y-1">
                 <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                   <BookOpen className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                  <span>Exam Registration Code</span>
+                  <span>KNEC Code</span>
                 </div>
                 <div className="text-sm font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                   {school.knecCode}
@@ -529,17 +557,71 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
                 </p>
               </div>
 
-              <div className="py-4 last:pb-0 space-y-1">
+              <div className="py-4 last:pb-0 space-y-2">
                 <div className="text-xs font-semibold text-emerald-800 dark:text-emerald-400">
-                  Official Exam & Ministry Codes — {school.knecCode} / {school.uic}
+                  Official KNEC Code & Ministry School ID — {school.knecCode} / {school.uic}
                 </div>
                 <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                  Code <strong className="font-mono">{school.knecCode}</strong> is the national exam
-                  registration code used for Senior School placement and candidate registration, while{' '}
-                  <strong className="font-mono">{school.uic}</strong> identifies the school in
-                  Ministry of Education records.
+                  KNEC code <strong className="font-mono">{school.knecCode}</strong> is the official
+                  centre code assigned to {prettyName} by the Kenya National Examinations Council
+                  (KNEC), while <strong className="font-mono">{school.uic}</strong> identifies the
+                  school in Ministry of Education records. {KNEC_CODE_GUIDE.shortDefinition}
                 </p>
+                <div className="pt-1 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {KNEC_CODE_GUIDE.usagePoints.map((pt) => (
+                    <div
+                      key={pt.title}
+                      className="p-3 rounded-lg bg-[#F8F7F4] dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1"
+                    >
+                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        {pt.title}
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                        {pt.detail}
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </div>
+            </div>
+
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Frequently Asked Questions about {prettyName}
+              </h3>
+              <dl className="space-y-2.5 text-xs">
+                <div className="p-3 rounded-lg bg-[#F8F7F4] dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <dt className="font-semibold text-slate-900 dark:text-slate-100">
+                    What is the KNEC code for {prettyName}?
+                  </dt>
+                  <dd className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                    The official KNEC code for {prettyName} in {prettyCounty} County is{' '}
+                    <strong className="font-mono">{school.knecCode}</strong> (Ministry School ID:{' '}
+                    <span className="font-mono">{school.uic}</span>).
+                  </dd>
+                </div>
+                <div className="p-3 rounded-lg bg-[#F8F7F4] dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <dt className="font-semibold text-slate-900 dark:text-slate-100">
+                    How is KNEC code {school.knecCode} used?
+                  </dt>
+                  <dd className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Students, parents, and principals use KNEC code{' '}
+                    <span className="font-mono">{school.knecCode}</span> for Senior School placement
+                    selection, KNEC candidate registration, checking national assessment results, and
+                    verifying official school transfers.
+                  </dd>
+                </div>
+                <div className="p-3 rounded-lg bg-[#F8F7F4] dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <dt className="font-semibold text-slate-900 dark:text-slate-100">
+                    What type of school is {prettyName}?
+                  </dt>
+                  <dd className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                    It is a {clusterInfo.title} located in {prettySubCounty} Sub County,{' '}
+                    {prettyCounty} County, serving {genderText.toLowerCase()} learners as a{' '}
+                    {accomInfo.label.toLowerCase()} institution.
+                  </dd>
+                </div>
+              </dl>
             </div>
           </div>
 
@@ -637,7 +719,7 @@ export const SchoolDetailPage: React.FC<SchoolDetailPageProps> = ({
                   className="p-4 border border-slate-200 dark:border-slate-800 rounded-xl hover:border-emerald-700 dark:hover:border-emerald-500 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/30 transition-colors space-y-1.5"
                 >
                   <div className="text-[11px] font-mono text-emerald-800 dark:text-emerald-400 tabular-nums">
-                    Code {peer.knecCode} · {peer.cluster}
+                    KNEC Code {peer.knecCode} · {peer.cluster}
                   </div>
                   <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 line-clamp-2">
                     {toTitleCase(peer.schoolName)}

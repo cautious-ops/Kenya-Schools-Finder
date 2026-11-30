@@ -296,9 +296,11 @@ service cloud.firestore {
         isValidId(knecCode) &&
         isValidSchoolOverride(incoming()) &&
         incoming().knecCode == existing().knecCode &&
+        incoming().revision >= existing().revision &&
         incoming().updatedByUid == request.auth.uid &&
         incoming().updatedAt == request.time;
-      allow delete: if isAdmin() && isValidId(knecCode);
+      // Permanent official KNEC directory override record (never deleted)
+      allow delete: if false;
     }
 
     match /updateRequests/{requestId} {
@@ -337,7 +339,8 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['proposedValue', 'reason', 'updatedAt'])
           )
         );
-      allow delete: if isAdmin() && isValidId(requestId);
+      // Permanent audit trail for submitted correction requests
+      allow delete: if false;
     }
 
     match /apiKeys/{keyId} {

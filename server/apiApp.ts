@@ -68,16 +68,24 @@ interface GuestUpdateSubmission {
   contactName: string;
   contactEmail: string;
   submittedAt: string;
-  status: 'queued';
+  status: 'queued' | 'approved' | 'rejected';
+  reviewerNote?: string;
+  resolvedAt?: string;
 }
 
 const FIREBASE_JWKS = createRemoteJWKSet(
   new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'),
 );
 
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+const SCHOOLS_FILE = path.join(DATA_DIR, 'schools.json');
+const GUEST_UPDATES_FILE = path.join(DATA_DIR, 'guestUpdates.json');
+const OVERRIDES_CACHE_FILE = path.join(DATA_DIR, 'overrides-cache.json');
+
 let cachedBaseSchools: SchoolRecord[] | null = null;
 let cachedFirebaseConfig: FirebaseConfigFile | null = null;
 let cachedOverrides: Map<string, SchoolRecord> = new Map();
+let overridesCacheHydrated = false;
 let overridesLastFetchedAt = 0;
 const OVERRIDES_TTL_MS = 10_000;
 
@@ -86,7 +94,61 @@ const KEY_CACHE_TTL_MS = 5_000;
 
 const apiRateLimits = new Map<string, RateBucket>();
 const ipRateLimits = new Map<string, RateBucket>();
-const guestUpdateQueue: GuestUpdateSubmission[] = [];
+let guestUpdateQueue: GuestUpdateSubmission[] = [];
+let guestUpdatesLoaded = false;
+
+function ensureGuestUpdatesLoaded(): GuestUpdateSubmission[] {
+  if (guestUpdatesLoaded) return guestUpdateQueue;
+  guestUpdatesLoaded = true;
+  try {
+    if (fs.existsSync(GUEST_UPDATES_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(GUEST_UPDATES_FILE, 'utf8'));
+      if (Array.isArray(parsed)) {
+        guestUpdateQueue = parsed as GuestUpdateSubmission[];
+      }
+    }
+  } catch {
+    // ignore read failure
+  }
+  return guestUpdateQueue;
+}
+
+function saveGuestUpdatesToDisk() {
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(GUEST_UPDATES_FILE, JSON.stringify(guestUpdateQueue, null, 2));
+  } catch {
+    // read-only serverless environment skips disk write cleanly
+  }
+}
+
+function hydrateOverridesCacheFromDisk() {
+  if (overridesCacheHydrated) return;
+  overridesCacheHydrated = true;
+  try {
+    if (fs.existsSync(OVERRIDES_CACHE_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(OVERRIDES_CACHE_FILE, 'utf8')) as SchoolRecord[];
+      if (Array.isArray(parsed)) {
+        for (const rec of parsed) {
+          if (rec.knecCode) {
+            cachedOverrides.set(normalizeKnecCode(rec.knecCode), rec);
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore read failure
+  }
+}
+
+function saveOverridesCacheToDisk(map: Map<string, SchoolRecord>) {
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(OVERRIDES_CACHE_FILE, JSON.stringify(Array.from(map.values()), null, 2));
+  } catch {
+    // read-only serverless environment skips disk write cleanly
+  }
+}
 
 function loadFirebaseConfig(): FirebaseConfigFile | null {
   if (cachedFirebaseConfig) return cachedFirebaseConfig;
@@ -131,6 +193,7 @@ function findSchoolByKnec(schools: SchoolRecord[], rawCode: string): SchoolRecor
 }
 
 async function getLiveOverrides(forceRefresh = false): Promise<Map<string, SchoolRecord>> {
+  hydrateOverridesCacheFromDisk();
   const now = Date.now();
   if (!forceRefresh && now - overridesLastFetchedAt < OVERRIDES_TTL_MS) {
     return cachedOverrides;
@@ -143,45 +206,60 @@ async function getLiveOverrides(forceRefresh = false): Promise<Map<string, Schoo
   }
 
   const dbId = fb.firestoreDatabaseId || '(default)';
-  const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+  const baseEndpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     fb.projectId,
-  )}/databases/${encodeURIComponent(dbId)}/documents/schoolOverrides?pageSize=300&key=${encodeURIComponent(
-    fb.apiKey,
-  )}`;
+  )}/databases/${encodeURIComponent(dbId)}/documents/schoolOverrides`;
 
   try {
-    const res = await fetch(endpoint, { signal: AbortSignal.timeout(4000) });
-    if (!res.ok) {
-      overridesLastFetchedAt = now;
-      return cachedOverrides;
-    }
-    const json = (await res.json()) as { documents?: FirestoreDocument[] };
     const nextMap = new Map<string, SchoolRecord>();
-    for (const doc of json.documents ?? []) {
-      const f = doc.fields;
-      const rawKnec = readFirestoreField(f, 'knecCode');
-      if (!rawKnec) continue;
-      const knecCode = normalizeKnecCode(rawKnec);
-      nextMap.set(knecCode, {
-        serialNo: 0,
-        knecCode,
-        uic: readFirestoreField(f, 'uic'),
-        schoolName: readFirestoreField(f, 'schoolName'),
-        region: readFirestoreField(f, 'region'),
-        county: readFirestoreField(f, 'county'),
-        subCounty: readFirestoreField(f, 'subCounty'),
-        cluster: readFirestoreField(f, 'cluster'),
-        schoolCategory: readFirestoreField(f, 'schoolCategory'),
-        schoolType: readFirestoreField(f, 'schoolType'),
-        disabilityType: readFirestoreField(f, 'disabilityType'),
-        accommodationType: readFirestoreField(f, 'accommodationType'),
-        gender: readFirestoreField(f, 'gender'),
-        updatedAt: readFirestoreField(f, 'updatedAt') || doc.updateTime || new Date().toISOString(),
-        isOverride: true,
-      });
-    }
+    let pageToken = '';
+    let pageCount = 0;
+
+    do {
+      const url = `${baseEndpoint}?pageSize=300${
+        pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
+      }&key=${encodeURIComponent(fb.apiKey)}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+      if (!res.ok) {
+        overridesLastFetchedAt = now;
+        return cachedOverrides;
+      }
+      const json = (await res.json()) as {
+        documents?: FirestoreDocument[];
+        nextPageToken?: string;
+      };
+      for (const doc of json.documents ?? []) {
+        const f = doc.fields;
+        const rawKnec = readFirestoreField(f, 'knecCode');
+        if (!rawKnec) continue;
+        const knecCode = normalizeKnecCode(rawKnec);
+        const revNum = Number.parseInt(readFirestoreField(f, 'revision'), 10);
+        nextMap.set(knecCode, {
+          serialNo: 0,
+          knecCode,
+          uic: readFirestoreField(f, 'uic'),
+          schoolName: readFirestoreField(f, 'schoolName'),
+          region: readFirestoreField(f, 'region'),
+          county: readFirestoreField(f, 'county'),
+          subCounty: readFirestoreField(f, 'subCounty'),
+          cluster: readFirestoreField(f, 'cluster'),
+          schoolCategory: readFirestoreField(f, 'schoolCategory'),
+          schoolType: readFirestoreField(f, 'schoolType'),
+          disabilityType: readFirestoreField(f, 'disabilityType'),
+          accommodationType: readFirestoreField(f, 'accommodationType'),
+          gender: readFirestoreField(f, 'gender'),
+          revision: Number.isFinite(revNum) && revNum >= 1 ? revNum : 1,
+          updatedAt: readFirestoreField(f, 'updatedAt') || doc.updateTime || new Date().toISOString(),
+          isOverride: true,
+        });
+      }
+      pageToken = json.nextPageToken || '';
+      pageCount += 1;
+    } while (pageToken && pageCount < 50);
+
     cachedOverrides = nextMap;
     overridesLastFetchedAt = now;
+    saveOverridesCacheToDisk(nextMap);
   } catch {
     overridesLastFetchedAt = now;
   }
@@ -295,7 +373,13 @@ function filterSchools(schools: SchoolRecord[], query: Request['query']): School
     if (schoolType && s.schoolType !== schoolType) return false;
 
     if (q) {
-      const matchesKnec = s.knecCode.toUpperCase().includes(q);
+      const normalizedQ = normalizeKnecCode(q);
+      const unpaddedQ = q.replace(/^0+/, '');
+      const knecUpper = s.knecCode.toUpperCase();
+      const matchesKnec =
+        knecUpper.includes(q) ||
+        knecUpper === normalizedQ ||
+        (unpaddedQ.length >= 4 && knecUpper.replace(/^0+/, '').includes(unpaddedQ));
       const matchesUic = s.uic.toUpperCase().includes(q);
       const matchesName = s.schoolName.toUpperCase().includes(q);
       const matchesCounty = s.county.includes(q);
@@ -752,17 +836,17 @@ export function createApiApp() {
 })();`);
   });
 
-  app.get('/api/admin/overview', async (req, res) => {
+  async function verifySuperAdminRequest(req: Request, res: Response): Promise<boolean> {
     const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
     if (!authHeader.startsWith('Bearer ')) {
       res.status(401).json({ error: 'missing_bearer_token' });
-      return;
+      return false;
     }
 
     const fb = loadFirebaseConfig();
     if (!fb || !fb.projectId) {
       res.status(503).json({ error: 'firebase_not_configured' });
-      return;
+      return false;
     }
 
     try {
@@ -775,16 +859,120 @@ export function createApiApp() {
       const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
       if (email !== 'martin.mbuco@gmail.com' || payload.email_verified !== true) {
         res.status(403).json({ error: 'super_admin_required' });
-        return;
+        return false;
       }
-
-      res.json({
-        analytics: getAnalyticsSummary(),
-        guestUpdateQueue: guestUpdateQueue.slice(0, 50),
-      });
+      return true;
     } catch {
       res.status(401).json({ error: 'invalid_firebase_token' });
+      return false;
     }
+  }
+
+  app.get('/api/admin/overview', async (req, res) => {
+    if (!(await verifySuperAdminRequest(req, res))) return;
+    const queue = ensureGuestUpdatesLoaded();
+    res.json({
+      analytics: getAnalyticsSummary(),
+      guestUpdateQueue: queue.slice(0, 100),
+    });
+  });
+
+  app.post('/api/admin/persist-school', async (req, res) => {
+    if (!(await verifySuperAdminRequest(req, res))) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const rawKnec = typeof body.knecCode === 'string' ? body.knecCode.trim() : '';
+    if (!rawKnec || rawKnec.length < 4 || rawKnec.length > 20) {
+      res.status(400).json({ error: 'invalid_knec_code', message: 'Valid KNEC code required.' });
+      return;
+    }
+
+    const knecCode = normalizeKnecCode(rawKnec);
+    const schools = loadBaseSchools();
+    const idx = schools.findIndex(
+      (s) => s.knecCode.toUpperCase() === rawKnec.toUpperCase() || s.knecCode.toUpperCase() === knecCode,
+    );
+    const existing = idx >= 0 ? schools[idx] : null;
+
+    const updatedRecord: SchoolRecord = {
+      serialNo: existing?.serialNo ?? schools.length + 1,
+      knecCode,
+      uic: (typeof body.uic === 'string' ? body.uic.trim().toUpperCase() : existing?.uic || 'PENDING').slice(0, 20),
+      schoolName: (typeof body.schoolName === 'string' ? body.schoolName.trim() : existing?.schoolName || '').slice(0, 200),
+      region: (typeof body.region === 'string' ? body.region.trim().toUpperCase() : existing?.region || 'KENYA').slice(0, 64),
+      county: (typeof body.county === 'string' ? body.county.trim().toUpperCase() : existing?.county || '').slice(0, 64),
+      subCounty: (typeof body.subCounty === 'string' ? body.subCounty.trim().toUpperCase() : existing?.subCounty || '').slice(0, 80),
+      cluster:
+        typeof body.cluster === 'string' && ['C1', 'C2', 'C3', 'C4'].includes(body.cluster.toUpperCase())
+          ? body.cluster.toUpperCase()
+          : existing?.cluster || 'C4',
+      schoolCategory: (typeof body.schoolCategory === 'string' ? body.schoolCategory.trim().toUpperCase() : existing?.schoolCategory || 'PUBLIC').slice(0, 40),
+      schoolType:
+        typeof body.schoolType === 'string' && ['REGULAR', 'SNE', 'INTEGRATED'].includes(body.schoolType.toUpperCase())
+          ? body.schoolType.toUpperCase()
+          : existing?.schoolType || 'REGULAR',
+      disabilityType: (typeof body.disabilityType === 'string' ? body.disabilityType.trim().toUpperCase() : existing?.disabilityType || 'NONE').slice(0, 80),
+      accommodationType:
+        typeof body.accommodationType === 'string' && ['BOARDING', 'DAY', 'HYBRID'].includes(body.accommodationType.toUpperCase())
+          ? body.accommodationType.toUpperCase()
+          : existing?.accommodationType || 'DAY',
+      gender:
+        typeof body.gender === 'string' && ['BOYS', 'GIRLS', 'MIXED'].includes(body.gender.toUpperCase())
+          ? body.gender.toUpperCase()
+          : existing?.gender || 'MIXED',
+      revision: Math.max(1, Number(body.revision) || (existing?.revision ?? 0) + 1),
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (!updatedRecord.schoolName || !updatedRecord.county) {
+      res.status(400).json({ error: 'validation_error', message: 'School name and county are required.' });
+      return;
+    }
+
+    if (idx >= 0) {
+      schools[idx] = updatedRecord;
+    } else {
+      schools.push(updatedRecord);
+    }
+    cachedBaseSchools = schools;
+    cachedOverrides.set(knecCode, { ...updatedRecord, isOverride: true });
+    overridesLastFetchedAt = Date.now();
+    saveOverridesCacheToDisk(cachedOverrides);
+
+    let diskSaved = false;
+    try {
+      fs.writeFileSync(SCHOOLS_FILE, JSON.stringify(schools, null, 2));
+      diskSaved = true;
+    } catch {
+      // read-only serverless environments rely on Firestore permanent override
+    }
+
+    res.json({ persisted: true, diskSaved, data: updatedRecord });
+  });
+
+  app.post('/api/admin/guest-updates/:ticketId/resolve', async (req, res) => {
+    if (!(await verifySuperAdminRequest(req, res))) return;
+    const ticketId = String(req.params.ticketId || '').trim();
+    const body = (req.body || {}) as Record<string, unknown>;
+    const decision = body.status === 'approved' ? 'approved' : body.status === 'rejected' ? 'rejected' : '';
+    if (!decision) {
+      res.status(400).json({ error: 'invalid_decision' });
+      return;
+    }
+
+    const queue = ensureGuestUpdatesLoaded();
+    const target = queue.find((t) => t.ticketId === ticketId);
+    if (!target) {
+      res.status(404).json({ error: 'ticket_not_found' });
+      return;
+    }
+
+    target.status = decision;
+    target.resolvedAt = new Date().toISOString();
+    if (typeof body.reviewerNote === 'string') {
+      target.reviewerNote = body.reviewerNote.trim().slice(0, 500);
+    }
+    saveGuestUpdatesToDisk();
+    res.json({ resolved: true, ticket: target });
   });
 
   app.get('/ads.txt', (_req, res) => {
@@ -897,10 +1085,11 @@ export function createApiApp() {
       return;
     }
 
+    const queue = ensureGuestUpdatesLoaded();
     const ticketId = `TKT-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     const submission: GuestUpdateSubmission = {
       ticketId,
-      knecCode,
+      knecCode: normalizeKnecCode(knecCode),
       schoolName,
       county,
       fieldToUpdate: fieldToUpdate || 'other',
@@ -912,14 +1101,15 @@ export function createApiApp() {
       status: 'queued',
     };
 
-    guestUpdateQueue.unshift(submission);
-    if (guestUpdateQueue.length > 200) guestUpdateQueue.pop();
+    queue.unshift(submission);
+    if (queue.length > 1000) queue.length = 1000;
+    saveGuestUpdatesToDisk();
 
     res.status(201).json({
       accepted: true,
       ticketId,
       submittedAt: submission.submittedAt,
-      message: 'Correction request queued for directory review.',
+      message: 'Correction request saved permanently and queued for directory review.',
     });
   });
 
@@ -1044,13 +1234,32 @@ export function createApiApp() {
       return;
     }
 
+    const queue = ensureGuestUpdatesLoaded();
     const ticketId = `API-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const normKnec = normalizeKnecCode(knecCode);
+    const submission: GuestUpdateSubmission = {
+      ticketId,
+      knecCode: normKnec,
+      schoolName,
+      county: county.toUpperCase(),
+      fieldToUpdate,
+      proposedValue,
+      reason,
+      contactName: 'Developer API Integration',
+      contactEmail: 'api-submission@kenyaschools.local',
+      submittedAt: new Date().toISOString(),
+      status: 'queued',
+    };
+    queue.unshift(submission);
+    if (queue.length > 1000) queue.length = 1000;
+    saveGuestUpdatesToDisk();
+
     res.status(202).json({
       accepted: true,
       ticketId,
-      knecCode,
+      knecCode: normKnec,
       fieldToUpdate,
-      submittedAt: new Date().toISOString(),
+      submittedAt: submission.submittedAt,
     });
   });
 

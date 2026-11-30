@@ -150,9 +150,9 @@ export default function App() {
   useEffect(() => {
     const path = route.pathname;
     if (path === '/embed') return;
-    let nextTitle = 'Kenya Senior Schools Directory – Official School Guide & Exam Codes';
+    let nextTitle = 'Kenya Schools Finder – Senior Schools & KNEC Codes Directory';
     if (path === '/directory') {
-      nextTitle = 'Find Senior Schools in Kenya by County & Exam Code';
+      nextTitle = 'Find Senior Schools in Kenya by Name, KNEC Code & County';
     } else if (path === '/updates') {
       nextTitle = 'Suggest a School Update – Kenya Senior Schools Directory';
     } else if (path === '/developer') {
@@ -169,13 +169,13 @@ export default function App() {
       nextTitle = 'Privacy Policy – Kenya Senior Schools Directory';
     } else if (path.startsWith('/county/')) {
       const cSlug = toTitleCase(path.slice('/county/'.length).replace(/-/g, ' '));
-      nextTitle = `${cSlug} County Senior Schools – Exam Codes & Guide`;
+      nextTitle = `${cSlug} County Senior Schools – KNEC Codes & Guide`;
     } else if (path.startsWith('/school/')) {
       const knec = decodeURIComponent(path.split('/')[2] || '');
       const slugTitle = path.split('/')[3]
         ? toTitleCase(decodeURIComponent(path.split('/')[3]).replace(/-/g, ' '))
         : `School ${knec}`;
-      nextTitle = `${slugTitle} (Code ${knec}) – Kenya Senior Schools`;
+      nextTitle = `${slugTitle} – KNEC Code ${knec} | Kenya Schools Finder`;
     }
     document.title = nextTitle;
 
@@ -464,7 +464,7 @@ export default function App() {
                 Kenya Schools Finder
               </div>
               <p className="text-slate-500 dark:text-slate-400">
-                Verified KNEC Exam Codes & 47-County School Guides · Built for Fast Mobile Access
+                Verified KNEC Codes & 47-County School Guides · Permanent Records & Fast Mobile Access
               </p>
             </div>
           </div>

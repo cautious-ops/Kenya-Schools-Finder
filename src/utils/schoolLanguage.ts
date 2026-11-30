@@ -116,6 +116,28 @@ export function describeSchoolType(schoolType: string, disabilityType?: string):
   }
 }
 
+export const KNEC_CODE_GUIDE = {
+  shortDefinition:
+    'A KNEC code is the unique 8- or 9-digit centre number assigned by the Kenya National Examinations Council (KNEC) to every registered Senior School in Kenya, with leading zeros preserved (for example, 01100004).',
+  usagePoints: [
+    {
+      title: 'Senior School Placement & Selection',
+      detail:
+        'Parents and Grade 9 learners use the exact KNEC code when choosing, confirming, or verifying Senior School placement options.',
+    },
+    {
+      title: 'Candidate Registration & Results Lookup',
+      detail:
+        'Schools and candidates enter the KNEC code as the official centre identifier during national assessment registration and KNEC results checking.',
+    },
+    {
+      title: 'Transfers, Verification & Ministry Records',
+      detail:
+        'Education officers, principals, and software systems match the KNEC code (paired with the Ministry School ID / UIC) to verify school identity and prevent confusion between schools with similar names.',
+    },
+  ],
+};
+
 export function buildPlainSchoolNarrative(school: SchoolRecord): string {
   const name = toTitleCase(school.schoolName);
   const county = toTitleCase(school.county);
@@ -130,7 +152,7 @@ export function buildPlainSchoolNarrative(school: SchoolRecord): string {
 
   return `${name} is a ${
     school.schoolCategory.toUpperCase() === 'PUBLIC' ? 'public government' : 'registered'
-  } ${genderLabel} senior secondary school located in ${subCounty} Sub County, ${county} County (${region} Region). Classified as a ${clusterInfo.title}, it operates as a ${accomDescriptor} offering ${typeInfo.label.toLowerCase()}. Parents, students, and educators can reference exam registration code ${
+  } ${genderLabel} senior secondary school located in ${subCounty} Sub County, ${county} County (${region} Region). Classified as a ${clusterInfo.title}, it operates as a ${accomDescriptor} offering ${typeInfo.label.toLowerCase()}. Its official KNEC code is ${
     school.knecCode
-  } for official school selection, transfers, and national assessment records.`;
+  } — the unique centre code issued by the Kenya National Examinations Council for Senior School placement selection, candidate registration, results verification, and student transfer records.`;
 }

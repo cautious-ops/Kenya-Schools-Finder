@@ -163,17 +163,38 @@ function getState(): PersistedAnalyticsState {
   return state;
 }
 
+export function flushAnalyticsNow() {
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  if (!state) return;
+  try {
+    const dir = path.dirname(ANALYTICS_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(ANALYTICS_FILE, JSON.stringify(state));
+  } catch {
+    // read-only serverless environments (e.g. Vercel) skip disk write cleanly
+  }
+}
+
+let shutdownHooksAttached = false;
+function ensureShutdownHooks() {
+  if (shutdownHooksAttached) return;
+  shutdownHooksAttached = true;
+  const onExit = () => flushAnalyticsNow();
+  process.once('beforeExit', onExit);
+  process.once('SIGINT', onExit);
+  process.once('SIGTERM', onExit);
+}
+
 function scheduleFlush() {
+  ensureShutdownHooks();
   if (flushTimer) return;
   flushTimer = setTimeout(() => {
     flushTimer = null;
-    if (!state) return;
-    try {
-      fs.writeFileSync(ANALYTICS_FILE, JSON.stringify(state));
-    } catch {
-      // read-only serverless environments (e.g. Vercel) skip disk write cleanly
-    }
-  }, 1500);
+    flushAnalyticsNow();
+  }, 250);
 }
 
 function trimVisitorMap(map: Record<string, string>) {

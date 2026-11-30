@@ -28,10 +28,10 @@ export const LegalPage: React.FC<LegalPageProps> = ({ type, onNavigate }) => {
             </h2>
             <p>
               The Kenya Senior Schools Directory helps families, learners, and educators look up
-              exam registration codes, county and sub-county locations, placement tiers, and
+              official KNEC codes, county and sub-county locations, placement tiers, and
               boarding or day school details. While records are checked and updated regularly,
-              official admission and examination decisions should always be confirmed directly with
-              the school or the Ministry of Education.
+              official admission and assessment decisions should always be confirmed directly with
+              the school, KNEC, or the Ministry of Education.
             </p>
           </section>
 
